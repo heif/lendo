@@ -107,6 +107,12 @@ webhooks.post('/webhooks/linq', async (c) => {
     if (!m) return c.json({ ok: true });
     /* at-least-once delivery: drop repeats by event id */
     const eid = String(j.event_id || ''); if (eid) { const seen = await c.env.DB.prepare('SELECT 1 FROM events WHERE kind = ? AND data = ? LIMIT 1').bind('linq.event', eid).first().catch(() => null); if (seen) return c.json({ ok: true, dup: true }); await logEvent(c.env.DB, 'linq.event', { data: eid }); }
+    if (m.event === 'phone_number.status_updated') { /* line health (Healthy / Watch / Needs Attention / Delivery Limited); Delivery Limited → textUser sends by SMS + email */
+      const d = j.data || {}; const st = String(d.new_state || d.state || d.reputation?.state || d.new_reputation || d.status || '');
+      await c.env.DB.prepare(`INSERT INTO settings (key, value) VALUES ('linq_state', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind(JSON.stringify({ state: st, prev: d.previous_state || null, t: Date.now() })).run();
+      await logEvent(c.env.DB, 'linq.line', { data: { state: st, prev: d.previous_state || null, number: d.phone_number || d.number || null } });
+      return c.json({ ok: true, line: st });
+    }
     if (m.event !== 'message.received') {
       if (m.event === 'reaction.added') { const d = j.data || {}; const ph = normPhone(String(d.from || d.from_handle?.handle || '')); const tu = ph && !d.is_from_me ? await userByPhone(c.env.DB, ph) : null; if (tu) { await recordTap(c.env, tu.id, 'tapback ' + (d.reaction_type || '')); await logEvent(c.env.DB, 'text.tap', { user: tu.id }); } return c.json({ ok: true, tap: !!tu }); }
       if (m.event.startsWith('message.')) { const d = j.data || {}; await logEvent(c.env.DB, 'text.status', { data: { status: m.event.slice(8), id: d.id || d.message_id || d.message?.id || null, err: d.error || d.error_message || d.reason || null, via: d.service || null } }); }
@@ -190,6 +196,8 @@ const FIND_RE = /^\s*(i\s+)?(rent|need|looking for|anyone have|anybody have|does
 
 export async function handleText(c: Context<{ Bindings: Env; Variables: Vars }>, user: User, text: string, via: 'text' | 'web') {
   let kw = text.toUpperCase().replace(/[^A-Z ]/g, '').trim();
+  /* soft opt-outs (Linq only blocks exact keywords; Lendo must catch the rest) → same as STOP */
+  if (text.length < 60 && /^\W*(please\s+)?(stop|quit|no more)\s+(texting|messaging|texts|messages)\b|\b(don'?t|do not)\s+(text|message)\s+me\b|\bunsubscribe me\b|\bleave me alone\b|\bremove (me|my number)\b|\bwrong number\b/i.test(text)) kw = 'STOP';
   await c.env.DB.prepare('INSERT INTO inbound_texts (id, user_id, body, via, created_at) VALUES (?,?,?,?,?)').bind(crypto.randomUUID(), user.id, text.slice(0, 500), via, Date.now()).run().catch(() => {});
   if (!user.replied && via === 'text') { await c.env.DB.prepare('UPDATE users SET replied = 1 WHERE id = ?').bind(user.id).run(); user.replied = 1; }
   if (via === 'text') await unpauseTexted(c.env.DB, user.id).catch(() => 0);

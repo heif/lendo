@@ -51,7 +51,7 @@ export async function textStreak(env: Env, uid: string): Promise<number> {
 export async function textAllowance(env: Env, uid: string): Promise<number> {
   const r = await env.DB.prepare(`SELECT COUNT(*) n, COUNT(DISTINCT date(created_at / 1000, 'unixepoch')) d, MIN(created_at) first FROM inbound_texts WHERE user_id = ? AND via = 'text'`).bind(uid).first<{ n: number; d: number; first: number | null }>().catch(() => null);
   const n = r?.n || 0, d = r?.d || 0;
-  if (linqOn(env)) return n ? 6 : 3;
+  if (linqOn(env)) return 2; /* two strikes (Scott, 11/28): 2 unanswered Linq texts in a row, then the next goes by SMS + email until they reply. Keeps the iMessage line healthy (Linq judges one-sided chats) */
   return n >= 10 && d >= 3 && now() - (r?.first || now()) >= 7 * 86400e3 ? 8 : n >= 3 && d >= 2 ? 6 : n >= 1 ? 4 : 3;
 }
 export async function textsPaused(env: Env, user: User): Promise<boolean> {
@@ -85,15 +85,12 @@ export async function textUser(env: Env, user: User, text: string, category: Tex
     return r2;
   }
   const streak = await textStreak(env, user.id), allow = await textAllowance(env, user.id), left = allow - streak;
-  /* allowance used: never just hold. What matters goes out another way right now (SMS line if there is one, else email); nudges/milestones just don't go (the web inbox is a record, not a notification) */
-  if (left <= 0 && category !== 'login') {
-    let via = 'held', pid: string | null = null;
-    if (WORTH.has(category)) {
-      if (twilioSmsOn(env) && !linqOn(env)) { const r2 = await sendTwilioSms(env, user.phone, text + ' · Text OK to Lendo to get these by iMessage'); if (r2.ok) { via = 'sms'; pid = null; } }
-      if (via === 'held' && user.email) { const e = await mail(env, user, text, rentalId, 'Sent by email because texts to you are waiting on a reply · text OK to Lendo to get them again'); if (e.ok) via = 'email'; }
-    }
-    await logEvent(env.DB, 'text.suppressed', { user: user.id, rental: rentalId, data: { category, why: `waiting for a response (${streak} of ${allow} unanswered)`, went: via, body: text.slice(0, 300) } });
-    await row(env, user, text, category, rentalId, pid); /* still shows in the web inbox */
+  /* allowance used or the Linq line is limited: never just hold. What matters goes out another way right now (SMS line + email); nudges/milestones just don't go (the web inbox is a record, not a notification) */
+  const lineDown = linqOn(env) && await linqLimited(env);
+  if ((left <= 0 || lineDown) && category !== 'login') {
+    const via = WORTH.has(category) ? await fallback(env, user, text, rentalId, mail, lineDown ? 'line' : 'streak') : 'held';
+    await logEvent(env.DB, 'text.suppressed', { user: user.id, rental: rentalId, data: { category, why: lineDown ? 'iMessage line delivery limited' : `waiting for a response (${streak} of ${allow} unanswered)`, went: via, body: text.slice(0, 300) } });
+    await row(env, user, text, category, rentalId, null); /* still shows in the web inbox */
     return { ok: false, error: 'streak', via };
   }
   /* ask for a response only when it's needed: the last text they can get asks for a 👍 (one tap resets the count). Decisions already say "reply YES or NO" */
@@ -101,10 +98,23 @@ export async function textUser(env: Env, user: User, text: string, category: Tex
   else if (left <= 1 && category !== 'login' && !asksReply(text)) text = text + ' · ' + KEEP_ASK;
   const r = await sendRaw(env, user.phone, text);
   if (!r.ok) { console.warn('text not sent', user.id, category, r.error); await logEvent(env.DB, 'text.failed', { user: user.id, rental: rentalId, data: { category, err: String(r.error).slice(0, 300), body: text.slice(0, 300) } });
-    /* the provider refused (its own count can differ from ours): same fallback */
-    if (WORTH.has(category) && user.email && /429|awaiting|streak|inactive|restricted/i.test(String(r.error))) await mail(env, user, text, rentalId, 'Sent by email because a text to you didn’t go through · text OK to Lendo to get them again'); }
+    /* the provider refused (opted out on Linq, rate limit, line limited, any error): same fallback, never just dropped */
+    if (WORTH.has(category)) await fallback(env, user, text, rentalId, mail, 'failed'); }
   await row(env, user, text, category, rentalId, r.message_id ?? null);
   return r;
+}
+
+/* Linq line state from its phone_number.status_updated webhook (settings.linq_state); DELIVERY_LIMITED/FLAGGED → everything goes by SMS + email */
+export async function linqLimited(env: Env): Promise<boolean> {
+  const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'linq_state'`).first<{ value: string }>().catch(() => null);
+  return /DELIVERY_LIMITED|FLAGGED|CRITICAL/i.test(r?.value || '');
+}
+/* second channel: Twilio SMS line + email (Scott, 11/28: both). Returns where it went */
+async function fallback(env: Env, user: User, text: string, rentalId: string | undefined, mail: typeof emailFromText, why: 'streak' | 'line' | 'failed'): Promise<string> {
+  const went: string[] = [];
+  if (twilioSmsOn(env)) { const r2 = await sendTwilioSms(env, user.phone, text.replace(/ · (Reply OK[^·]*|👍 this[^·]*)$/i, '') + (linqOn(env) && why === 'streak' ? ' · Reply to get these by iMessage again' : '')); if (r2.ok) went.push('sms'); else await logEvent(env.DB, 'text.failed', { user: user.id, rental: rentalId, data: { via: 'twilio', err: String(r2.error).slice(0, 300), body: text.slice(0, 300) } }); }
+  if (user.email) { const e = await mail(env, user, text, rentalId, why === 'streak' ? 'Sent by email too because texts to you are waiting on a reply · reply to any Lendo text to get them by iMessage again' : 'Sent by email too because a text to you might not have gone through'); if (e.ok) went.push('email'); }
+  return went.join('+') || 'held';
 }
 
 // Inbound webhook payload shapes seen in Blooio docs differ by version; normalize both.
