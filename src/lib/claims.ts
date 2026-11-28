@@ -178,7 +178,7 @@ async function caseFile(env: Env, cl: Claim): Promise<{ content: any[]; text: st
     `Rental: ${rental.start_day} to ${rental.end_day} (${rental.days} day${rental.days === 1 ? '' : 's'}), due back ${backDay(rental.end_day)}. Today is ${localToday(listing.lng)}. Rental status: ${rental.status}`,
     `Handed over (owner tapped it): ${ts(at('rental.picked_up'))}${rental.pickup_photo_key ? ' · pickup photo taken in Lendo then' : ' · NO pickup photo'}`,
     `Returned (owner tapped it): ${rental.returned_at || at('rental.returned') ? ts(rental.returned_at || at('rental.returned')) : 'not confirmed'}${rental.return_photo_key ? ' · return photo taken in Lendo then' : ' · no return photo'}`,
-    `Terms ${cu} accepted: before paying, the checkout said a hold for the item's value goes on the card and that Lendo's AI decides any problem from the photos and both sides' statements, up to the hold. ${rental.promise_at ? `${cu} also signed this promise on ${ts(rental.promise_at)}: "I'll treat it like my neighbor's and bring it back clean and working. If I break or lose it, I'll pay to fix or replace it"` : `${cu} did not sign the pre-pickup promise`}`,
+    `Terms ${cu} accepted: before paying, the checkout said a hold for the item's value goes on the card and that Lendo's AI decides any problem from the photos and both sides' statements, up to the hold. ${rental.promise_at ? `${cu} also signed this Lendo Promise on ${ts(rental.promise_at)}: "I'll treat it like my neighbor's and bring it back clean and working. If I break or lose it, I'll pay to fix or replace it"` : `${cu} did not sign the pre-pickup promise`}`,
     `${o}'s record: ${await rec(owner.id)}`,
     `${cu}'s record: ${await rec(customer.id)}`,
     '', 'CHAT MESSAGES DURING THE RENTAL (oldest first)',
@@ -351,7 +351,7 @@ export async function claimsTick(env: Env): Promise<number> {
 }
 
 // ---------- bank disputes (Stripe webhook: charge.dispute.created / .closed) ----------
-const DISCLOSURE = `Before paying, the customer was shown at checkout: a hold for the item's value goes on the card at pickup, is released after return, and if there is a problem Lendo's AI decides what is owed from the photos and both sides' statements, up to the hold. The customer then signed a promise in Lendo before pickup: "If I break or lose it, I'll pay to fix or replace it."`;
+const DISCLOSURE = `Before paying, the customer was shown at checkout: a hold for the item's value goes on the card at pickup, is released after return, and if there is a problem Lendo's AI decides what is owed from the photos and both sides' statements, up to the hold. The customer then signed a Lendo Promise in Lendo before pickup: "If I break or lose it, I'll pay to fix or replace it."`;
 export async function onDispute(env: Env, d: Stripe.Dispute, type: string): Promise<void> {
   const piId = typeof d.payment_intent === 'string' ? d.payment_intent : d.payment_intent?.id ?? null;
   if (!piId) return;

@@ -178,7 +178,7 @@ rentals.get('/r/:id', requireUser, async (c) => {
           const S: [string, any[]][] = [
             [isOwner ? `${nm} asked` : 'You asked', stage === 0 ? [isOwner ? `you’d earn ${earn} after ${c.env.FEE_PCT}% fee` : `${tot} held (not a charge)`] : []],
             [stage === 0 ? (isOwner ? 'Say YES or NO' : `Waiting for ${nm}’s YES`) : (isOwner ? 'You said YES' : `${nm} said YES`), stage >= 1 ? [isOwner ? `you earn ${earn}` : `${tot} paid` + (comboN > 1 ? ` · one charge for ${comboN} items` : '')] : isOwner ? [] : ['charged only if YES']],
-            [signed ? (isOwner ? `${nm} signed Promise` : 'You signed Promise') : isOwner ? `${nm}’s Promise` : `Sign Promise to ${nm}`,
+            [signed ? (isOwner ? `${nm} signed Lendo Promise` : 'You signed Lendo Promise') : isOwner ? `${nm}’s Lendo Promise` : `Sign Lendo Promise to ${nm}`,
               signed ? [<u onclick="document.getElementById('promView').showModal()">View</u>] : promNow ? (isOwner ? ['not signed yet · reminder texted'] : []) : stage === 0 ? ['before pickup'] : []],
             [stage > 2 || r.status === 'picked_up' ? 'Picked up' : 'Pickup ' + dayWord(r.start_day, it.lng) + timeWord(r.pickup_time), stage === 1 && !promNow ? [conf, spot, chg, how, pickNote, cal] : stage === 1 ? [conf, pickNote, cal] : [pickNote]],
             [stage === 3 ? 'Returned' : 'Return ' + dayWord(backDay(r.end_day), it.lng) + timeWord(r.return_time || r.pickup_time), stage === 2 ? [spot, chg, how, retNote] : [retNote]],
@@ -283,7 +283,7 @@ rentals.get('/r/:id', requireUser, async (c) => {
           const when = r.promise_at ? new Date(r.promise_at).toLocaleString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) : '';
           const view = (
             <dialog id="promView" class="psheet"><div class="psheet-in">
-              <div class="psheet-h"><b>{isOwner ? `${cu}’s promise to you` : `Your promise to ${ow}`}</b><button type="button" class="psheet-x" aria-label="Close" onclick="this.closest('dialog').close()" dangerouslySetInnerHTML={{ __html: X_SVG }} /></div>
+              <div class="psheet-h"><b>{isOwner ? `${cu}’s Lendo Promise to you` : `Your Lendo Promise to ${ow}`}</b><button type="button" class="psheet-x" aria-label="Close" onclick="this.closest('dialog').close()" dangerouslySetInnerHTML={{ __html: X_SVG }} /></div>
               <div class="hint">{it.name} · {fmtRange(r.start_day, r.end_day)}</div>
               <div class="plist">{PROMISES(ow, (r.deposit_cents || 0) > 0 ? money(r.deposit_cents!) : undefined, backLine(it).replace('bring it back ', '').replace(' and ', ', ')).map(t => <div class="prom"><span class="pbox on">✓</span><span>{t}</span></div>)}</div>
               <div class="psig">{r.promise_sig ? <img src={'/p/' + r.promise_sig} alt="Signature" /> : null}<div class="hint row" style="justify-content:space-between"><span>Signed by {isOwner ? cu : 'you'}</span><span>{when}</span></div></div>
@@ -295,19 +295,19 @@ rentals.get('/r/:id', requireUser, async (c) => {
           if (isOwner) return null; /* shown as the promise step */
           return (<>
             <dialog id="promSign" class="psheet"><form method="post" action={'/r/' + r.id + '/promise'} class="psheet-in" id="promForm">
-              <div class="psheet-h"><b>Your promise to {ow}</b><button type="button" class="psheet-x" aria-label="Close" onclick="this.closest('dialog').close()" dangerouslySetInnerHTML={{ __html: X_SVG }} /></div>
+              <div class="psheet-h"><b>Your Lendo Promise to {ow}</b><button type="button" class="psheet-x" aria-label="Close" onclick="this.closest('dialog').close()" dangerouslySetInnerHTML={{ __html: X_SVG }} /></div>
               <div class="hint">Neighbor to neighbor. Tap each one</div>
               <div class="plist">{PROMISES(ow, (r.deposit_cents || 0) > 0 ? money(r.deposit_cents!) : undefined, backLine(it).replace('bring it back ', '').replace(' and ', ', ')).map((t, i) => <label class="prom"><input type="checkbox" name={'p' + i} required /><span class="pbox"></span><span>{t}</span></label>)}</div>
               <div class="psig"><div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:13px">Sign with your finger</b><button type="button" class="btn sm" id="sigClear" style="height:30px">Clear</button></div>
                 <canvas id="sigpad" width="640" height="200" aria-label="Signature pad"></canvas>
                 <div class="hint">Your finger signature is your signature</div></div>
               <input type="hidden" name="sig" id="sigData" />
-              <button class="btn pri full" type="submit" id="sigGo" disabled style="margin-top:12px">Sign promise</button>
+              <button class="btn pri full" type="submit" id="sigGo" disabled style="margin-top:12px">Sign Lendo Promise</button>
             </form></dialog>
             {raw(`<script>(function(){var cv=document.getElementById('sigpad'),g=cv.getContext('2d'),f=document.getElementById('promForm'),go=document.getElementById('sigGo'),ink=0,down=false;
 g.lineWidth=4;g.lineCap='round';g.lineJoin='round';g.strokeStyle='#1E3A2B';
 function pt(e){var b=cv.getBoundingClientRect();return[(e.clientX-b.left)*cv.width/b.width,(e.clientY-b.top)*cv.height/b.height];}
-function ok(){var all=[].every.call(f.querySelectorAll('input[type=checkbox]'),function(x){return x.checked;});go.disabled=!(all&&ink>12);go.textContent=!all?'Check all 3':ink>12?'Sign promise':'Sign above with your finger';}
+function ok(){var all=[].every.call(f.querySelectorAll('input[type=checkbox]'),function(x){return x.checked;});go.disabled=!(all&&ink>12);go.textContent=!all?'Check all 3':ink>12?'Sign Lendo Promise':'Sign above with your finger';}
 cv.addEventListener('pointerdown',function(e){down=true;cv.setPointerCapture(e.pointerId);var p=pt(e);g.beginPath();g.moveTo(p[0],p[1]);});
 cv.addEventListener('pointermove',function(e){if(!down)return;var p=pt(e);g.lineTo(p[0],p[1]);g.stroke();ink++;});
 cv.addEventListener('pointerup',function(){down=false;ok();});
@@ -507,7 +507,7 @@ rentals.post('/r/:id/promise', requireUser, async (c) => {
   }
   await c.env.DB.prepare('UPDATE rentals SET promise_at = ?, promise_sig = ? WHERE id = ? AND promise_at IS NULL').bind(Date.now(), key, r.id).run();
   const owner = await userById(c.env.DB, r.owner_id);
-  if (owner) c.executionCtx.waitUntil(textUser(c.env, owner, `${firstName(u.name) || 'Your customer'} signed the promise for your ${(await listingById(c.env.DB, r.listing_id))?.name || 'item'} ${c.env.APP_URL}/r/${r.id}`, 'rental').catch(() => {}));
+  if (owner) c.executionCtx.waitUntil(textUser(c.env, owner, `${firstName(u.name) || 'Your customer'} signed the Lendo Promise for your ${(await listingById(c.env.DB, r.listing_id))?.name || 'item'} ${c.env.APP_URL}/r/${r.id}`, 'rental').catch(() => {}));
   return c.redirect('/r/' + r.id);
 });
 

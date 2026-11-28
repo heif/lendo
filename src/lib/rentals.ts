@@ -97,8 +97,8 @@ export async function accept(env: Env, r0: Rental, rentCents?: number, quiet?: b
   const gift = r.rent_cents === 0 ? ` ${firstName(owner.name)} is lending it to you free!` : r0.rent_cents > r.rent_cents ? ` ${firstName(owner.name)} gave you a discount` : '';
   // owner is asked for a pickup time right after YES (no pickup hours); their reply relays to the customer, SKIP leaves it to the customer
   /* one text: yes + paid + pickup day + spot + hold; the time follows when the owner replies one */
-  const holdNote = (r.deposit_cents || 0) > 0 ? ` · ${money(r.deposit_cents!)} card hold (like a hotel check-in, not a charge) at pickup, off after an on-time return` : '';
-  if (!quiet) await textUser(env, renter, `${firstName(owner.name)} said yes!${gift} · ${paidLine} · pickup ${fmtDay(r.start_day)}${r.pickup_time ? ' ' + hm12(r.pickup_time) : ''}${spot ? ' ·' + spot.replace(' Meet:', ' at') : ''}${r.pickup_time ? ' · back ' + fmtDay(backDay(r.end_day)) + ' ' + hm12(r.return_time || r.pickup_time) + ' (late = 1 day\'s rent per day, from the hold)' : ' (time coming from ' + firstName(owner.name) + ')'}${holdNote}${r.pickup_time ? ' · ' + TIME_ASK : ''} · then sign your promise (3 quick checks) ${url}#promise`, 'money', r.id);
+  const holdNote = (r.deposit_cents || 0) > 0 ? ` · ${money(r.deposit_cents!)} hold at pickup (not a charge, off after on-time return)` : '';
+  if (!quiet) await textUser(env, renter, `${firstName(owner.name)} said yes!${gift} · ${paidLine} · pickup ${fmtDay(r.start_day)}${r.pickup_time ? ' ' + hm12(r.pickup_time) : ''}${spot ? ' ·' + spot.replace(' Meet:', ' at') : ''}${r.pickup_time ? ' · back ' + fmtDay(backDay(r.end_day)) + ' ' + hm12(r.return_time || r.pickup_time) + ' (late = 1 day\'s rent per day, from the hold)' : ', ' + firstName(owner.name) + ' sends time'}${holdNote}${r.pickup_time ? ' · ' + TIME_ASK : ''} · sign your Lendo Promise ${url}#promise`, 'money', r.id);
   /* time came with the YES ("YES 6pm"): confirm it, don't ask again (Scott, 11/28) */
   const done = r.rent_cents === 0 ? 'Done — lending it free' : `Done. ${firstName(renter.name)} paid`;
   await textUser(env, owner, r.pickup_time
@@ -287,7 +287,7 @@ export async function nudgePromises(env: Env) {
     WHERE r.status = 'confirmed' AND r.promise_at IS NULL AND r.promise_nudged < 1 AND r.updated_at < ? LIMIT 20`).bind(Date.now() - 3600e3).all<{ id: string; renter_id: string; owner_id: string; promise_nudged: number; updated_at: number }>().catch(() => ({ results: [] as any[] }))).results;
   for (const r of rows) {
     const cu = await userById(env.DB, r.renter_id), ow = await userById(env.DB, r.owner_id); if (!cu || !ow) continue;
-    await textUser(env, cu, `Before pickup: sign your promise to ${firstName(ow.name) || 'the owner'} (3 quick checks) ${env.APP_URL}/r/${r.id}#promise`, 'rental');
+    await textUser(env, cu, `Before pickup: sign your Lendo Promise to ${firstName(ow.name) || 'the owner'} (3 quick checks) ${env.APP_URL}/r/${r.id}#promise`, 'rental');
     await env.DB.prepare('UPDATE rentals SET promise_nudged = promise_nudged + 1 WHERE id = ?').bind(r.id).run();
   }
 }
