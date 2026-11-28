@@ -12,7 +12,6 @@ import { parseInbound, textUser } from '../lib/blooio';
 import { linqOn, linqParse, linqShareCard, linqVerify } from '../lib/linq';
 import { ensureUser, rentalById, unpauseTexted, userByPhone, userById } from '../lib/db';
 import { loginLink, approvePair, pairNext } from '../lib/auth';
-import { setUserWhere } from '../lib/where';
 import { parseHM, hm12, accept, activeRentalFor, decline, holdDeposit, markHeld, relay, heldTogether, payoutAsk } from '../lib/rentals';
 import { onDispute } from '../lib/claims';
 import { hmacHex, normPhone, timingSafeEq, firstName, money, fmtDay } from '../lib/util';
@@ -167,13 +166,14 @@ async function inboundText(c: Context<{ Bindings: Env; Variables: Vars }>, phone
     if (gift) await c.env.DB.prepare('UPDATE users SET promo_cents = 500, promo_claimed_at = ? WHERE id = ? AND promo_claimed_at IS NULL').bind(Date.now(), nu.id).run();
     const rq = await rentAsk(c.env, text);
     const link = await loginLink(c.env, phone, rq?.next || pNext);
-    const TERMS = ` · by continuing you agree to the Terms ${c.env.APP_URL.replace(/^https?:\/\//, '')}/terms`;
+    /* no link in Lendo's first iMessage (Linq rule: links in a first message hurt the line); the SMS line (Android) keeps the Terms address */
+    const TERMS = sms ? ` · by continuing you agree to the Terms ${c.env.APP_URL.replace(/^https?:\/\//, '')}/terms` : ' · by continuing you agree to Lendo’s Terms';
     await logEvent(c.env.DB, 'terms.shown', { user: nu.id, data: { via: 'welcome text' } });
     const LEGAL = ` · Lendo texts cover logins, rentals and alerts you turn on · msg frequency varies · msg & data rates may apply · reply HELP for help, STOP to opt out${TERMS}`;
     if (rq) { await textUser(c.env, nu, `Welcome! Finish renting the ${rq.name} here: ${link}${LEGAL}`, 'login'); return c.json({ ok: true, rent: rq.id }); } /* mid-rent: the link can't wait for the 3 taps */
     /* 3-tap signup (Scott, 11/28): OK → neighborhood → contact card → 👍 link. Three replies = past Apple's unknown-sender filter + Linq's 3-reply target; no link until the end */
     const giftLine = gift ? (giftVar === 'a' ? '$5 off your first rental of an item $15/day+ is on · ' : 'Your $5 gift card is on your first rental of an item $15/day+ · ') : '';
-    await textUser(c.env, nu, `Welcome! ${giftLine}${HOOD_Q}${LEGAL}`, 'login');
+    await textUser(c.env, nu, `Welcome! ${giftLine}${THING_Q}${LEGAL}`, 'login');
     await logEvent(c.env.DB, 'signup.step', { user: nu.id, data: { step: 'hood' } });
     if (!gift && FIND_RE.test(text)) return handleText(c, nu, text, 'text'); /* "Hi! I need a ladder" → matches */
     return c.json({ ok: true, welcomed: true });
@@ -197,17 +197,17 @@ async function inboundText(c: Context<{ Bindings: Env; Variables: Vars }>, phone
 // One brain for everything a person sends Lendo — by text or typed in the web inbox.
 const FIND_RE = /^\s*(i\s+)?(rent|need|looking for|anyone have|anybody have|does anyone have|who has|find|borrow|want to rent|wanna rent)\b/i;
 
-export const HOOD_Q = 'Which neighborhood are your things in? Type it';
+export const THING_Q = 'What’s 1 thing you might rent or rent out? Type it or IDK';
 export const CARD_Q = 'Tap card above so texts reach you · reply Y when saved';
 /* signup taps 2 and 3, read off the last Lendo text (like the OK acks). Returns a response, or null to handle the text as usual */
 async function signupStep(c: Context<{ Bindings: Env; Variables: Vars }>, user: User, text: string, kw: string) {
   if (/^(STOP|UNSUBSCRIBE|CANCEL|HELP|START)$/.test(kw)) return null;
   const last = (await c.env.DB.prepare(`SELECT body FROM outbound_texts WHERE user_id = ? ORDER BY created_at DESC LIMIT 1`).bind(user.id).first<{ body: string }>().catch(() => null))?.body || '';
   const done = async () => { await textUser(c.env, user, `👍 ${await loginLink(c.env, user.phone)}`, 'login'); await logEvent(c.env.DB, 'signup.step', { user: user.id, data: { step: 'done' } }); return c.json({ ok: true, signup: 'done' }); };
-  if ((last.includes(HOOD_Q) || last.includes(HOOD_RETRY)) && text.length <= 60 && !FIND_RE.test(text)) {
-    const w = await setUserWhere(c.env, user, text, 'signup text').catch(() => null);
-    if (!w) { await textUser(c.env, user, HOOD_RETRY, 'login'); return c.json({ ok: true, signup: 'hood_retry' }); }
-    await logEvent(c.env.DB, 'signup.step', { user: user.id, data: { step: 'card', hood: w.hood } });
+  if (last.includes(THING_Q) && text.length <= 160) {
+    /* any answer moves on, IDK included; the answer is kept for later (what they might rent or list) */
+    await logEvent(c.env.DB, 'signup.thing', { user: user.id, data: { text: text.slice(0, 160), idk: /^\W*(idk|i don'?t know|dunno|not sure|no idea|nothing|\?)\W*$/i.test(text) } });
+    await logEvent(c.env.DB, 'signup.step', { user: user.id, data: { step: 'card' } });
     if (linqOn(c.env) && !(user as any).android) {
       const r = await linqShareCard(c.env, user.phone);
       await logEvent(c.env.DB, r.ok ? 'linq.card' : 'linq.card_failed', { user: user.id, data: r.error ? { err: r.error } : undefined });
@@ -218,7 +218,6 @@ async function signupStep(c: Context<{ Bindings: Env; Variables: Vars }>, user: 
   if (last.includes(CARD_Q) && /^\W*(y|yes|yep|yeah|ya|saved|done|ok|okay|k|👍)\W*$/i.test(text)) return done();
   return null;
 }
-const HOOD_RETRY = 'Couldn’t find that one · type a neighborhood or cross streets, like Park Slope or 29th & 9th';
 
 export async function handleText(c: Context<{ Bindings: Env; Variables: Vars }>, user: User, text: string, via: 'text' | 'web') {
   let kw = text.toUpperCase().replace(/[^A-Z ]/g, '').trim();
