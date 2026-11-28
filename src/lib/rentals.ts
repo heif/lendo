@@ -103,7 +103,7 @@ export async function accept(env: Env, r0: Rental, rentCents?: number, quiet?: b
   const done = r.rent_cents === 0 ? 'Done — lending it free' : `Done. ${firstName(renter.name)} paid`;
   await textUser(env, owner, r.pickup_time
     ? `${done} · pickup ${fmtDay(r.start_day)} ${hm12(r.pickup_time)} · back ${fmtDay(backDay(r.end_day))} ${hm12(r.return_time || r.pickup_time)} · ${readyLine(listing)} · ${firstName(renter.name)} is asked to confirm the time`
-    : `${done}. When can ${firstName(renter.name)} pick it up? Reply a time (like "6pm"), or SKIP · ${readyLine(listing)}`, 'rental', r.id);
+    : `${done}. When and where can ${firstName(renter.name)} pick it up ${fmtDay(r.start_day)}? Reply a time and place, like "6pm at ${owner.cross_streets || 'your corner'}" · ${readyLine(listing)}`, 'rental', r.id);
   if (r.pickup_time) await payoutAsk(env, r).catch(e => logErr(env.DB, 'payout ask', e, { rental: r.id })); /* time came with the YES: handoff already settled */
   return true;
 }

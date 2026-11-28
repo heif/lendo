@@ -22,7 +22,8 @@ async function people(env: Env, r: Rental): Promise<P | null> {
 }
 export function spotOf(r: Rental, owner: User): string {
   if (r.meet_spot) return r.meet_spot;
-  try { const s = JSON.parse((owner as any).pickup_spots || '[]') as string[]; return s.length === 1 ? s[0] : ''; } catch { return ''; }
+  try { const s = JSON.parse((owner as any).pickup_spots || '[]') as string[]; if (s.length === 1) return s[0]; } catch {}
+  return owner.cross_streets || ''; /* always say where (Scott, 11/28): the owner's cross streets when no spot was picked */
 }
 const at = (r: Rental, owner: User) => { const s = spotOf(r, owner); return s ? ' at ' + s : ''; };
 const whenLine = (r: Rental) => `pickup ${fmtDay(r.start_day)} ${hm12(r.pickup_time!)} · back ${fmtDay(backDay(r.end_day))} ${hm12(r.return_time || r.pickup_time!)}`;
@@ -30,6 +31,11 @@ const set = (env: Env, id: string, sql: string, ...b: unknown[]) => env.DB.prepa
 const open = (env: Env, col: 'owner_id' | 'renter_id', uid: string, extra: string) =>
   env.DB.prepare(`SELECT * FROM rentals WHERE ${col} = ? AND status = 'confirmed' AND ${extra} ORDER BY start_day, updated_at DESC LIMIT 1`).bind(uid).first<Rental>().catch(() => null);
 /* a bare time, or one in a short ask: "3pm", "can we do 3:30?", "how about 5 instead" */
+function timePlace(text: string): { t: string; place: string | null } | null {
+  const m = text.trim().match(/^(.{1,40}?)(?:\s+at\s+|\s*[,·@]\s*)(.{3,80})$/i);
+  if (m) { const t = timeIn(m[1]); if (t && !parseHM(m[2].replace(/\s*(pm|am)\b/i, '$1').trim())) return { t, place: m[2].replace(/[.!]+$/, '').trim() }; }
+  const t = timeIn(text); return t ? { t, place: null } : null;
+}
 function timeIn(text: string): string | null {
   const t = text.toLowerCase().replace(/[?!.]/g, ' ').replace(/\b(can|could|we|do|how|what|about|request|make|it|let'?s|instead|please|pls|at|around|maybe|i|would|prefer|time|is|ok|works|better)\b/g, ' ').replace(/\s+/g, ' ').trim();
   return t.length <= 8 ? parseHM(t) : null;
@@ -117,12 +123,23 @@ export async function handoffText(env: Env, user: User, text: string, kw: string
       }
     } }
 
-  /* owner said YES without a time and now texts one ("6pm") → it's set, and the customer is asked to confirm */
+  /* no time yet and the customer texts one → the owner is asked YES or NO */
   { const t = timeIn(text);
+    if (t) { const r = await open(env, 'renter_id', user.id, 'pickup_time IS NULL');
+      if (r) { const p = await people(env, r); if (!p) return false;
+        await set(env, r.id, 'time_ask = ?', t);
+        await logEvent(env.DB, 'handoff.time_ask', { user: user.id, rental: r.id, data: { asked: t, was: null } });
+        await addMessage(env, r.id, user.id, `Pickup ${fmtDay(r.start_day)} at ${hm12(t)}?`, 'text');
+        await textUser(env, p.owner, `${firstName(p.renter.name)} can pick up the ${shortOf(p.listing)} ${fmtDay(r.start_day)} at ${hm12(t)}${at(r, p.owner)} · reply YES or NO`, 'pickup', r.id);
+        await textUser(env, p.renter, `Asked ${firstName(p.owner.name)} for ${fmtDay(r.start_day)} ${hm12(t)} · you'll get a text when it's a yes`, 'pickup', r.id);
+        return true; } } }
+
+  /* owner said YES without a time and now texts one ("6pm") → it's set, and the customer is asked to confirm */
+  { const tp = timePlace(text), t = tp?.t;
     if (t) { const r = await open(env, 'owner_id', user.id, 'pickup_time IS NULL');
       if (r) { const p = await people(env, r); if (!p) return false;
-        await set(env, r.id, 'pickup_time = ?, return_time = ?', t, t);
-        const f = { ...r, pickup_time: t, return_time: t } as Rental;
+        await set(env, r.id, 'pickup_time = ?, return_time = ?, time_ask = NULL, meet_spot = COALESCE(?, meet_spot)', t, t, tp!.place);
+        const f = { ...r, pickup_time: t, return_time: t, meet_spot: tp!.place || r.meet_spot } as Rental;
         await logEvent(env.DB, 'rental.pickup_time', { user: user.id, rental: r.id, data: { t, via: 'owner text' } });
         await addMessage(env, r.id, null, `${firstName(p.owner.name)} set pickup ${fmtDay(r.start_day)} ${hm12(t)}`, 'system');
         await textUser(env, p.renter, `${firstName(p.owner.name)} set ${whenLine(f)}${at(f, p.owner)} · ${TIME_ASK}`, 'pickup', r.id);
@@ -138,10 +155,35 @@ const once = async (env: Env, kind: string, rid: string) => {
 };
 const localMin = (lng?: number | null) => { const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: tzFor(lng), hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()).split(':').map(Number); return (h % 24) * 60 + m; };
 
+/* no pickup time yet (Scott, 11/28: people won't look at the rental page): ask by text, taking turns —
+   the owner was asked right after the YES; then the customer, then the owner, then the customer (on every channel).
+   Gap: 20 min when pickup is today or tomorrow, else 2 hours. Not between 9pm and 8am. Stops once a time is set */
+export async function timeChase(env: Env, onlyCustomerNow?: Rental): Promise<number> {
+  const rows = onlyCustomerNow ? [onlyCustomerNow as Rental & { llng?: number | null }] : (await env.DB.prepare(`SELECT r.*, l.lng llng FROM rentals r JOIN listings l ON l.id = r.listing_id WHERE r.status = 'confirmed' AND r.pickup_time IS NULL AND r.time_ask IS NULL AND r.start_day >= date('now', '-1 day')`).all<Rental & { llng: number | null }>().catch(() => ({ results: [] as (Rental & { llng: number | null })[] }))).results;
+  let n = 0;
+  for (const r of rows) { try {
+    const today = localToday(r.llng), nowM = localMin(r.llng);
+    if (r.start_day < today || (!onlyCustomerNow && (nowM < 8 * 60 || nowM >= 21 * 60))) continue;
+    const asks = (await env.DB.prepare(`SELECT COUNT(*) c, MAX(at) t FROM events WHERE kind = 'handoff.timechase' AND rental_id = ?`).bind(r.id).first<{ c: number; t: number | null }>())!;
+    if (asks.c >= 3) continue;
+    const soon = r.start_day <= backDay(today), gap = (soon ? 20 : 120) * 60000, since = asks.t || r.updated_at || 0;
+    if (!onlyCustomerNow && now() - since < gap) continue;
+    const p = await people(env, r); if (!p) continue;
+    const toCustomer = onlyCustomerNow ? true : asks.c % 2 === 0, item = shortOf(p.listing), day = fmtDay(r.start_day), where = spotOf(r, p.owner);
+    await logEvent(env.DB, 'handoff.timechase', { rental: r.id, data: { to: toCustomer ? 'customer' : 'owner', round: asks.c + 1 } });
+    const msg = toCustomer
+      ? `No pickup time yet for the ${item} ${day}${where ? ' · pickup at ' + where : ''} · reply a time that works for you, like 6pm, and ${firstName(p.owner.name)} gets a YES or NO`
+      : `${firstName(p.renter.name)} needs a pickup time for your ${item} ${day} · reply a time and place, like "6pm at ${where || 'Kane & Clinton'}"`;
+    if (asks.c >= 2) await reachAll(env, toCustomer ? p.renter : p.owner, msg, r.id); else await textUser(env, toCustomer ? p.renter : p.owner, msg, 'pickup', r.id);
+    n++;
+  } catch (e) { await logErr(env.DB, 'time chase', e, { rental: r.id }); } }
+  return n;
+}
+
 /* cron (every 5 min): pickup-day check, the 1-hour chase, and no-shows */
 export async function handoffTick(env: Env): Promise<number> {
   const rows = (await env.DB.prepare(`SELECT r.*, l.lng llng FROM rentals r JOIN listings l ON l.id = r.listing_id WHERE r.status = 'confirmed' AND r.pickup_time IS NOT NULL AND r.start_day >= date('now', '-1 day') AND r.start_day <= date('now', '+1 day')`).all<Rental & { llng: number | null }>().catch(() => ({ results: [] as (Rental & { llng: number | null })[] }))).results;
-  let n = 0;
+  let n = await timeChase(env);
   for (const r of rows) { try {
     if (r.start_day !== localToday(r.llng)) continue;
     const [ph, pm] = r.pickup_time!.split(':').map(Number), pick = ph * 60 + pm, nowM = localMin(r.llng), until = pick - nowM;
