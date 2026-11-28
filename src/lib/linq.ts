@@ -36,3 +36,16 @@ export function linqParse(j: any): { event: string; from: string; text: string; 
   const mine = d.direction ? d.direction !== 'inbound' : !!d.is_from_me;
   return { event, from, text, service: d.service || d.sender_handle?.service, mine };
 }
+
+/* share Lendo's contact card (name + photo, set once per line in the Linq dashboard) into this person's chat, so they can save Lendo and texts are never filtered.
+   Linq: share only after Lendo has sent at least one text in the chat; no confirmation they saved it, so share again at most once a day (one per chat per 5 min is Linq's limit) */
+export async function linqShareCard(env: Env, phone: string): Promise<{ ok: boolean; error?: string }> {
+  const h = { Authorization: `Bearer ${env.LINQ_API_KEY}` };
+  const r = await fetch(`${LINQ_BASE}/chats?to=${encodeURIComponent(e164(phone))}`, { headers: h });
+  if (!r.ok) return { ok: false, error: `chats ${r.status}` };
+  const j: any = await r.json().catch(() => ({}));
+  const list = j.chats || j.data || (Array.isArray(j) ? j : []);
+  const chat = (list[0] || {}).id; if (!chat) return { ok: false, error: 'no chat' };
+  const s = await fetch(`${LINQ_BASE}/chats/${chat}/share_contact_card`, { method: 'POST', headers: h });
+  return s.ok ? { ok: true } : { ok: false, error: `share ${s.status} ${(await s.text().catch(() => '')).slice(0, 200)}` };
+}

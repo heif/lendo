@@ -9,7 +9,7 @@ import type Stripe from 'stripe';
 import type { Env, Rental, User, Vars } from '../lib/env';
 import { cardFromSetup, rememberCard, stripe, chargeTogether } from '../lib/stripe';
 import { parseInbound, textUser } from '../lib/blooio';
-import { linqParse, linqVerify } from '../lib/linq';
+import { linqOn, linqParse, linqShareCard, linqVerify } from '../lib/linq';
 import { ensureUser, rentalById, unpauseTexted, userByPhone, userById } from '../lib/db';
 import { loginLink, approvePair, pairNext } from '../lib/auth';
 import { parseHM, hm12, accept, activeRentalFor, decline, holdDeposit, markHeld, relay, heldTogether, payoutAsk } from '../lib/rentals';
@@ -201,6 +201,14 @@ export async function handleText(c: Context<{ Bindings: Env; Variables: Vars }>,
   await c.env.DB.prepare('INSERT INTO inbound_texts (id, user_id, body, via, created_at) VALUES (?,?,?,?,?)').bind(crypto.randomUUID(), user.id, text.slice(0, 500), via, Date.now()).run().catch(() => {});
   if (!user.replied && via === 'text') { await c.env.DB.prepare('UPDATE users SET replied = 1 WHERE id = ?').bind(user.id).run(); user.replied = 1; }
   if (via === 'text') await unpauseTexted(c.env.DB, user.id).catch(() => 0);
+  /* contact card: after their reply, up to 3 times, at most once a day, iMessage line only (Linq: share once a day until saved; no way to know they saved it) */
+  if (via === 'text' && linqOn(c.env) && !(user as any).android) c.executionCtx.waitUntil((async () => {
+    await new Promise(r => setTimeout(r, 4000)); /* after Lendo's answer to this text, so the chat has an outbound first */
+    const k = await c.env.DB.prepare(`SELECT COUNT(*) n, MAX(at) t FROM events WHERE kind = 'linq.card' AND user_id = ?`).bind(user.id).first<{ n: number; t: number | null }>().catch(() => null);
+    if ((k?.n || 0) >= 3 || (k?.t && Date.now() - k.t < 86400e3)) return;
+    const r = await linqShareCard(c.env, user.phone);
+    await logEvent(c.env.DB, r.ok ? 'linq.card' : 'linq.card_failed', { user: user.id, data: r.error ? { err: r.error } : undefined });
+  })().catch(() => {}));
   /* texting Lendo turns rental texts on (documented opt-in method 2 at lendo.co/sms) — but never after STOP, which has its own START */
   if (via === 'text' && user.sms_ok === 0 && user.texts && !/^(STOP|UNSUBSCRIBE|CANCEL|END|QUIT|STOPALL)$/.test(kw)) { await c.env.DB.prepare('UPDATE users SET sms_ok = 1 WHERE id = ?').bind(user.id).run().catch(() => 0); user.sms_ok = 1; await logEvent(c.env.DB, 'sms.optin', { user: user.id, data: { via: 'texted Lendo', body: text.slice(0, 60) } }); }
   if (kw === 'OK' || kw === 'OKAY' || kw === 'K' || kw === 'GOT IT' || kw === 'THANKS' || kw === 'THANK YOU') {
