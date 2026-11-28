@@ -192,9 +192,9 @@ rentals.get('/r/:id', requireUser, async (c) => {
               <div style="min-width:0"><b>{head}</b><span>{it.name} · {isOwner ? '' : 'from '}<u onclick={`event.preventDefault();location.href='${(other as any).handle ? '/' + (other as any).handle : '/u/' + other.id}'`}>{shortName(other.name)}</u> · {fmtRange(r.start_day, r.end_day)}</span></div></a>
             {hi ? <i hidden data-lh="five"></i> : c.req.query('paid') && r.status === 'held' ? <i hidden data-lh="fist"></i> : null}<ol class="rlist">{S.map(([t, d], i) => { const dd = sep(d); return <li class={i < now || (i === 2 && signed) ? 'done' : i === now ? 'now' : ''}><i></i><div><b>{t}</b>{dd.length ? <span>{dd}</span> : null}{i === 2 && promNow && !isOwner ? <button type="button" class="rsign" onclick="document.getElementById('promSign').showModal()">✍️ Sign</button> : null}</div></li>; })}</ol>
             {more.length ? <div class="radd"><p class="radd-h">Add another from {nm} · same days</p><div class="radd-l">{more.map(x => <a href={`/i/${x.id}?start=${r.start_day}&end=${backDay(r.end_day)}&same=1`}>{x.img ? <img class="cut" data-trim="1" src={x.img} alt="" loading="lazy" /> : <span />}<b>{x.name}</b><small>{money(x.price_cents)}/day</small></a>)}</div></div> : null}
-            {cancel ? <div class="rfoot">{paused ? <a class="rpaused sms-only" href={smsHref(c.env, 'OK')}>📵 Texts paused · <u>text OK</u></a> : <span></span>}{cancel}</div> : null}
+            {cancel ? <div class="rfoot">{paused ? <a class="rpaused sms-only" href={smsHref(c.env, 'OK')}>📵 Your texts from Lendo are paused · <u>text OK</u></a> : <span></span>}{cancel}</div> : null}
           </>; })() : null}
-        {paused && !(!isOwner && stage <= 1 && r.status !== 'inquiry' && !dead) ? <a class="hint sms-only" href={smsHref(c.env, 'OK')} style="text-align:center;color:#b3261e;font-weight:700;display:block">📵 Lendo texts paused · <u>tap to text OK</u></a> : null}
+        {paused && !(!isOwner && stage <= 1 && r.status !== 'inquiry' && !dead) ? <a class="hint sms-only" href={smsHref(c.env, 'OK')} style="text-align:center;color:#b3261e;font-weight:700;display:block">📵 Your texts from Lendo are paused · <u>tap to text OK</u></a> : null}
         {r.status === 'inquiry' ? (!isOwner ? <a class="btn pri full" href={'/i/' + it.id}>Rent it · {money(it.price_cents)}/day</a> : null) : dead ? <div class="flash err" style="margin:0">{r.status === 'declined' ? `${firstName(owner.name)} couldn't do those days.` : r.status === 'expired' ? 'No answer in time.' : 'Canceled.'} Nothing was charged.</div> : null}
         {!dead && (stage === 1 || stage === 2) ? (
           <details class="rstrip">
@@ -675,7 +675,7 @@ rentals.get('/inbox', requireUser, async (c) => {
   return c.html(
     <Layout title="Chats" user={u} headerCenter={<span class="sp"></span>}>
       <ChatPick rows={chats} me={u.id} cur={wid ? '/inbox?with=' + wid : '/inbox'} />
-      {paused ? <a class="hint sms-only" href={smsHref(c.env, 'OK')} style="text-align:center;color:#b3261e;font-weight:700;margin:10px 12px 0;display:block">📵 Texts to your phone are paused · <u>tap to text OK</u></a> : null}
+      {paused ? <a class="hint sms-only" href={smsHref(c.env, 'OK')} style="text-align:center;color:#b3261e;font-weight:700;margin:10px 12px 0;display:block">📵 Your texts from Lendo are paused · <u>tap to text OK</u></a> : null}
       <div class="msgs" id="inbox" style="padding:12px 12px 8px">
         {wid ? wmsgs.map(m => { const me = m.sender_id === u.id, sys = !m.sender_id; return (
           <div class={'msg' + (me ? ' me' : sys ? ' sys' : '')}>
