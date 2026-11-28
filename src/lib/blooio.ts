@@ -113,7 +113,7 @@ export async function linqLimited(env: Env): Promise<boolean> {
 /* streak (waiting on a reply): email only, so the conversation never jumps to the other number (Scott, 11/28). Failed send or line limited: SMS line + email */
 async function fallback(env: Env, user: User, text: string, rentalId: string | undefined, mail: typeof emailFromText, why: 'streak' | 'line' | 'failed'): Promise<string> {
   const went: string[] = [];
-  if (twilioSmsOn(env) && why !== 'streak') { const r2 = await sendTwilioSms(env, user.phone, text.replace(/ · (Reply OK[^·]*|👍 this[^·]*)$/i, '') + (linqOn(env) && why === 'streak' ? ' · Reply to get these by iMessage again' : '')); if (r2.ok) went.push('sms'); else await logEvent(env.DB, 'text.failed', { user: user.id, rental: rentalId, data: { via: 'twilio', err: String(r2.error).slice(0, 300), body: text.slice(0, 300) } }); }
+  if (twilioSmsOn(env) && why !== 'streak') { const r2 = await sendTwilioSms(env, user.phone, text.replace(/ · (Reply OK[^·]*|👍 this[^·]*)$/i, '')); if (r2.ok) went.push('sms'); else await logEvent(env.DB, 'text.failed', { user: user.id, rental: rentalId, data: { via: 'twilio', err: String(r2.error).slice(0, 300), body: text.slice(0, 300) } }); }
   if (user.email) { const e = await mail(env, user, text, rentalId, why === 'streak' ? 'Sent by email too because texts to you are waiting on a reply · reply to any Lendo text to get them by iMessage again' : 'Sent by email too because a text to you might not have gone through'); if (e.ok) went.push('email'); }
   return went.join('+') || 'held';
 }
