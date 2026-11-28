@@ -1,3 +1,4 @@
+import { sendInvites } from '../lib/invite';
 import { backLine } from '../lib/shortname';
 import { confirmTime, rentalIcs, spotOf } from '../lib/handoff';
 import { shortOf } from '../lib/shortname';
@@ -478,7 +479,8 @@ rentals.post('/r/:id/spot', requireUser, async (c) => {
   const u = c.get('user')!; const r = await rentalById(c.env.DB, c.req.param('id'));
   if (!r || (r.owner_id !== u.id && r.renter_id !== u.id)) return c.notFound();
   const spot = String((await c.req.parseBody()).spot || '').trim().slice(0, 80);
-  if (spot) { await c.env.DB.prepare('UPDATE rentals SET meet_spot = ?, updated_at = ? WHERE id = ?').bind(spot, now(), r.id).run(); await relay(c.env, r, u, `Let's meet at ${spot}`, 'web'); }
+  if (spot) { await c.env.DB.prepare('UPDATE rentals SET meet_spot = ?, updated_at = ? WHERE id = ?').bind(spot, now(), r.id).run(); await relay(c.env, r, u, `Let's meet at ${spot}`, 'web');
+    if (r.time_ok_at && r.status === 'confirmed') await sendInvites(c.env, { ...r, meet_spot: spot }); /* new place: calendar events updated */ }
   return c.redirect('/r/' + r.id);
 });
 async function savePhoto(c: any, r: Rental, kind: 'pickup' | 'return'): Promise<string | null> {

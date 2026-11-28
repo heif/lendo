@@ -2,6 +2,7 @@ import { shortOf, readyLine } from './shortname';
 // Rental state transitions + the texts they trigger. Used by web routes, Stripe webhook, Blooio webhook and cron.
 import type { Env, Rental, User } from './env';
 import { logErr, logEvent } from './log';
+import { sendInvites } from './invite';
 import { itemLink } from './urls';
 import { addMessage, busyDays, listingById, rentalById, setRentalStatus, userById } from './db';
 import { textUser } from './blooio';
@@ -153,6 +154,7 @@ export async function customerCancel(env: Env, r: Rental): Promise<'released' | 
   await addMessage(env, r.id, null, `${firstName(renter.name)} canceled after the yes · ${money(refund)} refunded · ${firstName(owner.name)} keeps ${money(keep)}`, 'system');
   try { await payoutRental(env, fresh, owner); } catch (e) { await logErr(env.DB, 'late cancel payout failed', e, { rental: r.id }); }
   await textUser(env, owner, `${firstName(renter.name)} canceled the ${shortOf(listing)} rental — you keep ${money(keep)}`, 'money', r.id);
+  await sendInvites(env, r, 'CANCEL'); /* takes the pickup and return off both calendars, if invites went out */
   await textUser(env, renter, `Canceled. ${money(refund)} back to your card (half, since ${firstName(owner.name)} had already said yes)`, 'money', r.id);
   return 'half';
 }

@@ -27,7 +27,7 @@ ${c.sub ? `<div style="font:14px/1.45 ${F};color:#3d5446;margin-top:12px">${esc(
 ${why ? `<div style="font:12px ${F};color:#8A857B;margin-top:20px">${esc(why)}</div>` : ''}</div></div>`;
 }
 
-export async function emailUser(env: Env, user: User, subject: string, lines: string[], btns: Btn[], why: string, rentalId?: string, card?: Card): Promise<{ ok: boolean; error?: string }> {
+export async function emailUser(env: Env, user: User, subject: string, lines: string[], btns: Btn[], why: string, rentalId?: string, card?: Card, attachments?: { filename: string; content: string; content_type?: string }[]): Promise<{ ok: boolean; error?: string }> {
   if (!user.email) return { ok: false, error: 'no email' };
   const text = lines.join('\n\n') + (btns.length ? '\n\n' + btns.map(b => `${b.label}: ${b.url}`).join('\n') : '') + '\n\n' + why;
   let res: { ok: boolean; error?: string; id?: string };
@@ -35,7 +35,7 @@ export async function emailUser(env: Env, user: User, subject: string, lines: st
   else {
     try {
       const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: env.EMAIL_FROM || 'Lendo <hi@lendo.co>', to: [user.email], subject: subject.slice(0, 120), text, html: emailHtml(lines, btns, why, card) }) });
+        body: JSON.stringify({ from: env.EMAIL_FROM || 'Lendo <hi@lendo.co>', to: [user.email], subject: subject.slice(0, 120), text, html: emailHtml(lines, btns, why, card), ...(attachments?.length ? { attachments } : {}) }) });
       const j: any = await r.json().catch(() => ({}));
       res = r.ok ? { ok: true, id: j.id } : { ok: false, error: `resend ${r.status} ${JSON.stringify(j).slice(0, 200)}` };
     } catch (e: any) { res = { ok: false, error: String(e?.message || e) }; }

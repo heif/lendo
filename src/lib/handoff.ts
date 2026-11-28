@@ -8,6 +8,7 @@ import { textUser, reachAll } from './blooio';
 import { addMessage, userById, listingById } from './db';
 import { logEvent, logErr } from './log';
 import { hm12, parseHM, payoutAsk, TIME_ASK } from './rentals';
+import { sendInvites } from './invite';
 import { backLine, readyLine, shortOf } from './shortname';
 import { backDay, firstName, fmtDay, localToday, now, tzFor } from './util';
 
@@ -42,6 +43,7 @@ export async function confirmTime(env: Env, r: Rental, via: string): Promise<boo
   await logEvent(env.DB, 'handoff.time_ok', { user: r.renter_id, rental: r.id, data: { t: r.pickup_time, via } });
   await addMessage(env, r.id, null, `${firstName(p.renter.name)} confirmed pickup ${fmtDay(r.start_day)} ${hm12(r.pickup_time)}`, 'system');
   await textUser(env, p.owner, `✓ ${firstName(p.renter.name)} confirmed pickup ${fmtDay(r.start_day)} ${hm12(r.pickup_time)}${at(r, p.owner)} · ${shortOf(p.listing)}`, 'pickup', r.id);
+  await sendInvites(env, { ...r, time_ok_at: now() });
   return true;
 }
 
@@ -63,6 +65,7 @@ export async function handoffText(env: Env, user: User, text: string, kw: string
         await addMessage(env, r.id, null, `Pickup moved to ${hm12(ask)} · both agreed`, 'system');
         await textUser(env, p.renter, `${nm} said yes to ${hm12(ask)} · ${whenLine(f)}${at(f, p.owner)}`, 'pickup', r.id);
         await textUser(env, p.owner, `Set · ${whenLine(f)}`, 'pickup', r.id);
+        await sendInvites(env, f); /* new time: same calendar events, updated */
       } else {
         await set(env, r.id, 'time_ask = NULL');
         await logEvent(env.DB, 'handoff.time_no', { user: user.id, rental: r.id, data: { asked: ask } });
@@ -80,7 +83,7 @@ export async function handoffText(env: Env, user: User, text: string, kw: string
       if (col === 'owner_id' && (yes || no) && await ownerBusy()) continue;
       const p = await people(env, r); if (!p) continue;
       await set(env, r.id, `${mine} = ?`, now());
-      if (col === 'renter_id' && !r.time_ok_at) await set(env, r.id, 'time_ok_at = ?', now());
+      if (col === 'renter_id' && !r.time_ok_at) { await set(env, r.id, 'time_ok_at = ?', now()); await sendInvites(env, r); }
       await logEvent(env.DB, 'handoff.ready', { user: user.id, rental: r.id, data: { who: col === 'owner_id' ? 'owner' : 'customer' } });
       const other = col === 'owner_id' ? p.renter : p.owner;
       await textUser(env, other, `✓ ${firstName(user.name)} confirmed today ${hm12(r.pickup_time!)}${at(r, p.owner)}`, 'pickup', r.id);
