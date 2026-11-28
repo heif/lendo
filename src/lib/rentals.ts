@@ -68,6 +68,8 @@ export async function heldTogether(env: Env, r: Rental): Promise<Rental[]> {
 /* '18:30' → '6:30 PM' */
 /* the customer confirms the pickup time or requests another (handoff.ts) */
 export const TIME_ASK = 'reply OK to confirm the time, or request another';
+/* after the owner marks a pickup: the customer can say it didn't happen (handoff.ts) */
+export const GOT_ASK = 'don’t have it? reply NO';
 export const hm12 = (t: string) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 /* a time an owner texts with YES: "6", "6pm", "6:30", "630p" → '18:30'. No am/pm: 1–9 = PM, 10–11 = AM, 12 = noon */
 export function parseHM(raw: string): string | null {
@@ -161,12 +163,14 @@ export async function customerCancel(env: Env, r: Rental): Promise<'released' | 
 
 export async function pickedUp(env: Env, r: Rental, photoKey: string | null) {
   if (r.status !== 'confirmed') return false;
+  const { owner, renter, listing } = await parties(env, r);
+  /* never before the pickup day (Scott, 11/28: an owner marked a rental picked up days early — that put the hold on the card and paid the owner) */
+  if (localToday(listing.lng) < r.start_day) { await logEvent(env.DB, 'pickup.too_early', { user: r.owner_id, rental: r.id, data: { start: r.start_day } }); return false; }
   if (r.deposit_status === 'due' || r.deposit_status === 'failed') await holdDeposit(env, r); /* owner was shown the hold state before handing over */
   await setRentalStatus(env.DB, r.id, 'picked_up', { pickup_photo_key: photoKey });
-  const { owner, renter, listing } = await parties(env, r);
   await payoutAsk(env, r).catch(e => logErr(env.DB, 'payout ask', e, { rental: r.id })); /* backstop: never asked yet (no time reply, no SKIP) */
   await addMessage(env, r.id, null, photoKey ? `${firstName(owner.name)} took the pickup photo · time-stamped, you both have it` : `Picked up`, 'system');
-  await textUser(env, renter, `You've got the ${shortOf(listing)} · back ${fmtDay(backDay(r.end_day))}${r.pickup_time ? ' around the same time' : ''} · reply OK to confirm`, 'pickup', r.id);
+  await textUser(env, renter, `${firstName(owner.name)} marked the ${shortOf(listing)} as picked up · back ${fmtDay(backDay(r.end_day))}${r.return_time || r.pickup_time ? ' ' + hm12(r.return_time || r.pickup_time!) : ''} · ${GOT_ASK}`, 'pickup', r.id);
   try { if (await payoutRental(env, r, owner)) await textUser(env, owner, `${money(payoutOf(r))} is on its way to your account`, 'money', r.id); } catch (e) { await logErr(env.DB, 'payout failed', e, { rental: r.id }); }
   return true;
 }

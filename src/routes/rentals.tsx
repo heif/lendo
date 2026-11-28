@@ -357,7 +357,7 @@ f.addEventListener('change',ok);f.addEventListener('submit',function(){document.
             return null;
           })() : null}
           {stage === 1 || stage === 2 ? <div class="rchips">
-            {isOwner ? <>
+            {isOwner && stage === 1 && localToday(it.lng) < r.start_day ? <span class="hint" style="align-self:center">Hand it over {fmtDay(r.start_day)} · the button shows up that day</span> : isOwner ? <>
               <form method="post" action={'/r/' + r.id + (stage === 1 ? '/pickup' : '/return')} enctype="multipart/form-data"><label class="rchip hot">📷 {stage === 1 ? 'Handed over' : 'Got it back'}<input type="file" name="photo" accept="image/*" capture="environment" hidden onchange="this.form.submit()" /></label></form>
               {stage === 1 && (r.deposit_cents || 0) > HIGH_CENTS ? null : <form method="post" action={'/r/' + r.id + (stage === 1 ? '/pickup' : '/return')} enctype="multipart/form-data" onsubmit={`return confirm('${stage === 1 ? 'Mark picked up' : 'Mark returned'} without a photo?')`}><button class="rchip" type="submit">✓ No photo</button></form>}
             </> : null}
@@ -538,8 +538,8 @@ rentals.post('/r/:id/pickup', requireUser, async (c) => {
   const photo = await savePhoto(c, r, 'pickup');
   /* a hold over $500 needs the handover photo: it's the proof of what was handed over, and in what shape */
   if (!photo && (r.deposit_cents || 0) > HIGH_CENTS && r.status === 'confirmed') return c.redirect('/r/' + r.id + '?needphoto=1');
-  await pickedUp(c.env, r, photo);
-  return c.redirect('/r/' + r.id + '?hi=1');
+  const ok = await pickedUp(c.env, r, photo);
+  return c.redirect('/r/' + r.id + (ok ? '?hi=1' : ''));
 });
 rentals.post('/r/:id/return', requireUser, async (c) => {
   const u = c.get('user')!; const r = await rentalById(c.env.DB, c.req.param('id'));

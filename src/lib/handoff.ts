@@ -7,7 +7,7 @@ import type { Env, Rental, User, Listing } from './env';
 import { textUser, reachAll } from './blooio';
 import { addMessage, userById, listingById } from './db';
 import { logEvent, logErr } from './log';
-import { hm12, parseHM, payoutAsk, TIME_ASK } from './rentals';
+import { GOT_ASK, hm12, parseHM, payoutAsk, TIME_ASK } from './rentals';
 import { sendInvites } from './invite';
 import { backLine, readyLine, shortOf } from './shortname';
 import { backDay, firstName, fmtDay, localToday, now, tzFor } from './util';
@@ -62,6 +62,20 @@ export async function handoffText(env: Env, user: User, text: string, kw: string
   const asked = !last ? '' : last.body.includes(TIME_ASK) ? 'time' : last.body.includes(DAY_ASK) ? 'day' : /reply YES or NO/i.test(last.body) ? 'yesno' : '';
   const lastR = last?.rental_id ? await env.DB.prepare('SELECT * FROM rentals WHERE id = ?').bind(last.rental_id).first<Rental>().catch(() => null) : null;
   const ownerBusy = async () => !!(await env.DB.prepare(`SELECT 1 FROM rentals WHERE owner_id = ? AND status = 'held' LIMIT 1`).bind(user.id).first().catch(() => null)); /* a waiting request owns the owner's YES/NO */
+
+  /* "Jeff marked it as picked up · don't have it? reply NO" → a person looks at it (the hold and the payout are undone by hand, never automatically) */
+  if (no && last?.body.includes(GOT_ASK) && lastR && lastR.renter_id === user.id && lastR.status === 'picked_up') {
+    if (await once(env, 'pickup.disputed', lastR.id)) {
+      const p = await people(env, lastR);
+      if (p) {
+        await logEvent(env.DB, 'pickup.disputed_review', { user: user.id, rental: lastR.id, data: { owner: p.owner.id } });
+        await addMessage(env, lastR.id, null, `${firstName(user.name)} says it hasn't been picked up · Lendo is checking`, 'system');
+        await textUser(env, p.owner, `${firstName(user.name)} says the ${shortOf(p.listing)} hasn't been picked up yet · marked by mistake? Lendo will set it back`, 'pickup', lastR.id);
+        await textUser(env, user, `Got it · Lendo is checking with ${firstName(p.owner.name)} · nothing stays on your card for a pickup that didn't happen`, 'pickup', lastR.id);
+      }
+    }
+    return true;
+  }
 
   /* owner answers a requested time */
   if ((yes || no) && asked === 'yesno') {
