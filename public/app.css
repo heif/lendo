@@ -1229,3 +1229,5 @@ input.otp{font-size:52px!important;padding:14px 0 14px .5em;border-radius:18px;m
 .gb-tx,.promo .gb-tx,.promo.pu .gb-tx,.promo.incard .gb-tx{text-transform:none}
 /* phone header: logo tucked left, tighter gaps, so the hood name fits (Scott, 11/28) */
 @media (max-width:420px){.hdr{padding-left:0;padding-right:6px;gap:5px}.hdr .logo{margin-left:-6px}.hdr .scope-hood.crumb{padding:0 26px 0 11px!important;gap:5px;max-width:200px}.hdr .crumb svg{right:9px!important}.hdr .acct>summary{margin:0 0 0 2px}}
+/* item page: the price badge already says −$5; the floating gift button would sit on the Rent bar (Scott, 11/28) */
+body:has(.rentbar) .promo.pu{display:none!important}
