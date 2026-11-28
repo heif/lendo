@@ -49,7 +49,7 @@ export type User = {
 
 export type Listing = {
   id: string; owner_id: string; name: string; description: string | null; price_cents: number; week_cents: number | null;
-  deposit_cents: number; status: 'live' | 'paused' | 'review' | 'removed'; paused_why?: string | null; stock_photo?: number; hood: string | null; hood_id: string | null; lat: number | null; lng: number | null; emoji: string | null; avatar_key: string | null; avatar_style: string | null; demo: number; created_at: number; grade?: string;
+  deposit_cents: number; status: 'live' | 'paused' | 'review' | 'removed'; paused_why?: string | null; stock_photo?: number; care?: string | null; /* what ready means for it, by AI (shortname.ts) */ hood: string | null; hood_id: string | null; lat: number | null; lng: number | null; emoji: string | null; avatar_key: string | null; avatar_style: string | null; demo: number; created_at: number; grade?: string;
   value_cents?: number | null; value_why?: string | null; value_src?: 'ai' | 'appeal' | 'est' | null; value_at?: number | null; value_appeal?: string | null; value_nudged?: number; issues?: string | null; /* issues: what's wrong with it, asked when the grade isn't A */ /* item value = deposit hold, set by AI */
 };
 

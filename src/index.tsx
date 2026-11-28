@@ -31,7 +31,7 @@ import { admin } from './routes/admin';
 import { expireHolds , chaseHolds, depositsDue } from './lib/rentals';
 import { claimsTick } from './lib/claims';
 import { valueDue } from './lib/value';
-import { shortDue } from './lib/shortname';
+import { shortDue, careDue } from './lib/shortname';
 import { claims } from './routes/claims';
 import { flyer } from './routes/flyer';
 import { Layout } from './pages/layout';
@@ -103,6 +103,7 @@ export default {
     try { const k = await claimsTick(env); if (k) console.log(`claims: ${k}`); } catch (e) { console.warn('claims', e); }
     try { const v = await valueDue(env); if (v) console.log(`valued ${v} items`); } catch (e) { console.warn('value', e); }
     try { await shortDue(env); } catch (e) { console.warn('short names', e); }
+    try { await careDue(env); } catch (e) { console.warn('care lines', e); }
     try { const n = await rekeyAvatars(env); if (n) console.log(`rekeyed icons ${n}`); } catch (e) { console.warn('rekey icons', e); }
     // backfill custom icons for the wanted catalog, a few per tick (Flux + cutout each)
     try {

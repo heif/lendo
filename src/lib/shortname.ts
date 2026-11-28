@@ -52,5 +52,37 @@ export function careWords(l: { name: string; description?: string | null }): str
   return w;
 }
 const join = (w: string[]) => w.length > 1 ? w.slice(0, -1).join(', ') + ' and ' + w[w.length - 1] : w[0];
-export const readyLine = (l: { name: string; description?: string | null }) => `have it ${join([...careWords(l), 'ready to go'])}`;       /* owner */
-export const backLine = (l: { name: string; description?: string | null }) => `bring it back ${join(careWords(l).filter(x => x !== 'pumped up'))}`; /* customer */
+type CareL = { name: string; description?: string | null; care?: string | null };
+/* the AI's words for this item when it has written them (listings.care), else the keyword version above */
+const careOf = (l: CareL): { ready?: string; back?: string } => { try { return l.care ? JSON.parse(l.care) : {}; } catch { return {}; } };
+export const readyLine = (l: CareL) => `have it ${careOf(l).ready || join([...careWords(l), 'ready to go'])}`;                         /* owner */
+export const backLine = (l: CareL) => `bring it back ${careOf(l).back || join(careWords(l).filter(x => x !== 'pumped up'))}`;          /* customer */
+
+const CARE_SYS = `For a neighborhood rental platform, say what "ready" means for ONE item, so the owner hands it over right and the customer returns it right.
+Reply with exactly two lines, lowercase, no period, each max 60 characters:
+READY: <finishes the sentence "have it ..." for the owner before pickup>
+BACK: <finishes the sentence "bring it back ..." for the customer>
+Always start with "clean". Add only what truly applies to THIS item: charged (battery-powered), fueled / with a full tank (gas), tires pumped (bikes, strollers), dry (tents, water gear), empty (vacuums, coolers), with its parts (charger, bits, case, cables) when the description names them. Nothing that doesn't apply: a ladder or a folding chair is just clean. Don't invent parts. End READY with "and ready to go".
+Examples:
+"Ryobi 18V cordless multi-tool, battery + charger" → READY: clean, charged, with the charger and ready to go / BACK: clean and charged, with the charger
+"6 ft step ladder" → READY: clean and ready to go / BACK: clean
+"Coleman 4-person tent" → READY: clean, dry, with all poles and stakes and ready to go / BACK: clean and dry, with all poles and stakes
+"Gas pressure washer" → READY: clean, fueled and ready to go / BACK: clean, with the tank as full as you got it`;
+
+/** ask the AI what "ready" means for this item and save it; never throws. Falls back to the keyword version until it's there */
+export async function ensureCare(env: Env, l: { id: string; name: string; description?: string | null }): Promise<void> {
+  try {
+    const out = await claude(env, 'claude-haiku-5-5', CARE_SYS, [{ type: 'text', text: l.name + (l.description ? '\n' + l.description.slice(0, 400) : '') }], 80, 15000) || '';
+    const pick = (k: string) => (out.match(new RegExp('^\\s*' + k + ':\\s*(.+)$', 'im'))?.[1] || '').replace(/["“”.]+$/g, '').trim().toLowerCase();
+    const ready = pick('READY'), back = pick('BACK');
+    const ok = (x: string) => x.startsWith('clean') && x.length <= 70 && !/[<>{}\n]|https?:/.test(x);
+    const v = ok(ready) && ok(back) ? JSON.stringify({ ready, back }) : '{}'; /* '{}' = asked, nothing usable: keyword version stays, no retry loop */
+    await env.DB.prepare('UPDATE listings SET care = ? WHERE id = ?').bind(v, l.id).run();
+  } catch { /* cron retries */ }
+}
+/** cron: items with no care line yet (10 per run) */
+export async function careDue(env: Env): Promise<number> {
+  const rows = await env.DB.prepare(`SELECT id, name, description FROM listings WHERE care IS NULL AND status IN ('live','paused','review') LIMIT 10`).all<{ id: string; name: string; description: string | null }>().then(r => r.results).catch(() => []);
+  for (const r of rows) await ensureCare(env, r);
+  return rows.length;
+}
