@@ -371,6 +371,8 @@ export async function handleText(c: Context<{ Bindings: Env; Variables: Vars }>,
   if (r && (kw === 'HERE' || kw === 'IM HERE')) { await relay(c.env, r, user, "I'm here", 'text'); return c.json({ ok: true }); }
   if (tgt.status === 'inquiry') await c.env.DB.prepare('UPDATE rentals SET updated_at = ? WHERE id = ?').bind(Date.now(), tgt.id).run();
   if (text && tgt.id === r?.id && await statusBackstop(c.env, user, await intentContext(c.env, user, r), text)) return c.json({ ok: true });
+  /* a bare YES / NO / OK with nothing waiting is for Lendo, never relayed as chat ("Jeff: YES", Scott 11/28) */
+  if (/^\W*(yes|y|no|n|ok|okay|k)\W*$/i.test(text)) { await logEvent(c.env.DB, 'text.bare_answer', { user: user.id, rental: tgt.id, data: { text } }); await textUser(c.env, user, `Nothing waiting on a YES or NO right now · ${c.env.APP_URL}/r/${tgt.id}`, 'rental', tgt.id); return c.json({ ok: true }); }
   if (text) await relay(c.env, tgt, user, text.slice(0, 500), 'text');
   return c.json({ ok: true });
 }

@@ -51,7 +51,7 @@ export async function textStreak(env: Env, uid: string): Promise<number> {
 export async function textAllowance(env: Env, uid: string): Promise<number> {
   const r = await env.DB.prepare(`SELECT COUNT(*) n, COUNT(DISTINCT date(created_at / 1000, 'unixepoch')) d, MIN(created_at) first FROM inbound_texts WHERE user_id = ? AND via = 'text'`).bind(uid).first<{ n: number; d: number; first: number | null }>().catch(() => null);
   const n = r?.n || 0, d = r?.d || 0;
-  if (linqOn(env)) return 2; /* two strikes (Scott, 11/28): 2 unanswered Linq texts in a row, then the next goes by SMS + email until they reply. Keeps the iMessage line healthy (Linq judges one-sided chats) */
+  if (linqOn(env)) return n ? 4 : 2; /* (Scott, 11/28) 2 strikes for someone who never wrote back; 4 once they have — a rental burst (request, yes, pickup) is several texts in a row */ /* two strikes (Scott, 11/28): 2 unanswered Linq texts in a row, then the next goes by SMS + email until they reply. Keeps the iMessage line healthy (Linq judges one-sided chats) */
   return n >= 10 && d >= 3 && now() - (r?.first || now()) >= 7 * 86400e3 ? 8 : n >= 3 && d >= 2 ? 6 : n >= 1 ? 4 : 3;
 }
 export async function textsPaused(env: Env, user: User): Promise<boolean> {
@@ -110,9 +110,10 @@ export async function linqLimited(env: Env): Promise<boolean> {
   return /DELIVERY_LIMITED|FLAGGED|CRITICAL/i.test(r?.value || '');
 }
 /* second channel: Twilio SMS line + email (Scott, 11/28: both). Returns where it went */
+/* streak (waiting on a reply): email only, so the conversation never jumps to the other number (Scott, 11/28). Failed send or line limited: SMS line + email */
 async function fallback(env: Env, user: User, text: string, rentalId: string | undefined, mail: typeof emailFromText, why: 'streak' | 'line' | 'failed'): Promise<string> {
   const went: string[] = [];
-  if (twilioSmsOn(env)) { const r2 = await sendTwilioSms(env, user.phone, text.replace(/ · (Reply OK[^·]*|👍 this[^·]*)$/i, '') + (linqOn(env) && why === 'streak' ? ' · Reply to get these by iMessage again' : '')); if (r2.ok) went.push('sms'); else await logEvent(env.DB, 'text.failed', { user: user.id, rental: rentalId, data: { via: 'twilio', err: String(r2.error).slice(0, 300), body: text.slice(0, 300) } }); }
+  if (twilioSmsOn(env) && why !== 'streak') { const r2 = await sendTwilioSms(env, user.phone, text.replace(/ · (Reply OK[^·]*|👍 this[^·]*)$/i, '') + (linqOn(env) && why === 'streak' ? ' · Reply to get these by iMessage again' : '')); if (r2.ok) went.push('sms'); else await logEvent(env.DB, 'text.failed', { user: user.id, rental: rentalId, data: { via: 'twilio', err: String(r2.error).slice(0, 300), body: text.slice(0, 300) } }); }
   if (user.email) { const e = await mail(env, user, text, rentalId, why === 'streak' ? 'Sent by email too because texts to you are waiting on a reply · reply to any Lendo text to get them by iMessage again' : 'Sent by email too because a text to you might not have gone through'); if (e.ok) went.push('email'); }
   return went.join('+') || 'held';
 }
