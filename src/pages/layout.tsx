@@ -35,7 +35,7 @@ export const Layout: FC<LayoutProps> = (p) => {
         <meta property="og:site_name" content="Lendo" />
         <meta property="og:title" content={p.og?.title || 'Lendo · rent things from neighbors'} />
         <meta property="og:description" content={p.og?.desc || 'Rent what you need from people nearby. List your stuff and get paid'} />
-        <meta property="og:image" content={p.og?.image || 'https://lendo.co/og.png'} />
+        <meta property="og:image" content={p.og?.image || 'https://lendo.co/og.png?v=2'} />
         <meta property="og:type" content="website" />
         <meta name="twitter:card" content="summary_large_image" />
         <link rel="stylesheet" href="/app.css" />
