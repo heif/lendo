@@ -232,6 +232,9 @@ export function registerDash(admin: A) {
       <h3>1 · Lines</h3>
       <p>{ok(!!e.LINQ_API_KEY)} Linq key set · iMessage line {e.LENDO_NUMBER || '—'}</p>
       <p>{ok(!!e.LINQ_WEBHOOK_SECRET)} Linq webhook secret set (unsigned posts get 401)</p>
+      {await (async () => { const r = await one<{ value: string }>(c, `SELECT value FROM settings WHERE key = 'linq_state'`); let v: any = null; try { v = JSON.parse(r?.value || 'null'); } catch {}
+        const bad = /DELIVERY_LIMITED|FLAGGED|CRITICAL/i.test(v?.state || '');
+        return <p>{v ? ok(!bad) : <b>·</b>} Linq line health: {v?.state || 'no update yet (Linq sends one when it changes)'}{v?.t ? ' · since ' + new Date(v.t).toLocaleString('en-US', { timeZone: 'America/New_York' }) : ''}{bad ? ' · all texts going by SMS + email' : ''}</p>; })()}
       <p>{ok(!!(e.TWILIO_SMS_FROM && e.TWILIO_ACCOUNT_SID))} Twilio SMS line {e.TWILIO_SMS_FROM || '—'} · login codes go here</p>
       {e.BLOOIO_API_KEY ? <p class="hint" style="color:#c22">Blooio key still set: delete BLOOIO_API_KEY + BLOOIO_WEBHOOK_SECRET in Cloudflare</p> : null}
       <h3>2 · Last 24h</h3>
