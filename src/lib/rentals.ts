@@ -1,4 +1,4 @@
-import { shortOf } from './shortname';
+import { shortOf, readyLine } from './shortname';
 // Rental state transitions + the texts they trigger. Used by web routes, Stripe webhook, Blooio webhook and cron.
 import type { Env, Rental, User } from './env';
 import { logErr, logEvent } from './log';
@@ -101,8 +101,8 @@ export async function accept(env: Env, r0: Rental, rentCents?: number, quiet?: b
   /* time came with the YES ("YES 6pm"): confirm it, don't ask again (Scott, 11/28) */
   const done = r.rent_cents === 0 ? 'Done — lending it free' : `Done. ${firstName(renter.name)} paid`;
   await textUser(env, owner, r.pickup_time
-    ? `${done} · pickup ${fmtDay(r.start_day)} ${hm12(r.pickup_time)} · back ${fmtDay(backDay(r.end_day))} ${hm12(r.return_time || r.pickup_time)} · ${firstName(renter.name)} is asked to confirm the time`
-    : `${done}. When can ${firstName(renter.name)} pick it up? Reply a time (like "after 6"), or SKIP`, 'rental', r.id);
+    ? `${done} · pickup ${fmtDay(r.start_day)} ${hm12(r.pickup_time)} · back ${fmtDay(backDay(r.end_day))} ${hm12(r.return_time || r.pickup_time)} · ${readyLine(listing)} · ${firstName(renter.name)} is asked to confirm the time`
+    : `${done}. When can ${firstName(renter.name)} pick it up? Reply a time (like "6pm"), or SKIP · ${readyLine(listing)}`, 'rental', r.id);
   if (r.pickup_time) await payoutAsk(env, r).catch(e => logErr(env.DB, 'payout ask', e, { rental: r.id })); /* time came with the YES: handoff already settled */
   return true;
 }

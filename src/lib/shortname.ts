@@ -42,3 +42,15 @@ export async function shortDue(env: Env): Promise<number> {
   for (const r of rows) await ensureShort(env, r);
   return rows.length;
 }
+
+/* what "ready" means for this item (Scott, 11/28): clean always; charged / fueled / pumped only where it applies. From the name + description, no AI */
+export function careWords(l: { name: string; description?: string | null }): string[] {
+  const t = (l.name + ' ' + (l.description || '')).toLowerCase(), w = ['clean'];
+  if (/\b(gas|gasoline|2-stroke|4-stroke|generator|chainsaw|leaf blower|snow ?blower|lawn ?mower|pressure washer)\b/.test(t) && !/\b(electric|battery|cordless|corded)\b/.test(t)) w.push('fueled');
+  else if (/\b(cordless|battery|batteries|rechargeable|charger|18v|20v|40v|drill|driver|multi-?tool|speaker|camera|gopro|drone|projector|laptop|tablet|ipad|headphones|e-?bike|e-?scooter|scooter|vacuum|roomba|power bank|walkie|gimbal|flashlight|lantern|console|switch|vr|quest|karaoke|microphone)\b/.test(t) && !/\bcorded\b/.test(t)) w.push('charged');
+  if (/\b(bike|bicycle|e-?bike|stroller|wagon|wheelbarrow|hand truck|dolly|basketball|soccer ball|football|volleyball|paddle ?board|air mattress|inflatable)\b/.test(t)) w.push('pumped up');
+  return w;
+}
+const join = (w: string[]) => w.length > 1 ? w.slice(0, -1).join(', ') + ' and ' + w[w.length - 1] : w[0];
+export const readyLine = (l: { name: string; description?: string | null }) => `have it ${join([...careWords(l), 'ready to go'])}`;       /* owner */
+export const backLine = (l: { name: string; description?: string | null }) => `bring it back ${join(careWords(l).filter(x => x !== 'pumped up'))}`; /* customer */

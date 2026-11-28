@@ -1,14 +1,14 @@
 // Handoff = the bridge to the real world (Scott, 11/28): nobody shows up alone.
 // 1 · the customer confirms the pickup time (reply OK) or requests another (owner YES/NO)
 // 2 · pickup-day check to both (reply Y); 1 hour before, whoever hasn't confirmed is chased and the other is told
-// 3 · "I'm here" with no word from the other for 15 min → chased on every channel; 45 min → no-show, logged for a person
+// 3 · "I'm here" with no word from the other for 15 min → chased on every channel; 25 min → no-show, logged for a person
 // Tone: respectful = on time. No "running late" or "on my way" features (privacy, and late isn't normal here).
 import type { Env, Rental, User, Listing } from './env';
 import { textUser, reachAll } from './blooio';
 import { addMessage, userById, listingById } from './db';
 import { logEvent, logErr } from './log';
 import { hm12, parseHM, payoutAsk, TIME_ASK } from './rentals';
-import { shortOf } from './shortname';
+import { backLine, readyLine, shortOf } from './shortname';
 import { backDay, firstName, fmtDay, localToday, now, tzFor } from './util';
 
 export const DAY_ASK = 'reply Y to confirm';
@@ -76,7 +76,7 @@ export async function handoffText(env: Env, user: User, text: string, kw: string
   if (OKISH.test(text)) {
     for (const [col, mine] of [['renter_id', 'renter_ready_at'], ['owner_id', 'owner_ready_at']] as const) {
       const r = await open(env, col, user.id, `pickup_time IS NOT NULL AND ${mine} IS NULL AND start_day = '${localToday()}'`);
-      if (!r || !(await env.DB.prepare(`SELECT 1 FROM events WHERE kind = 'handoff.daycheck' AND rental_id = ? LIMIT 1`).bind(r.id).first().catch(() => null))) continue;
+      if (!r || !(await env.DB.prepare(`SELECT 1 FROM events WHERE kind IN ('handoff.daycheck', 'handoff.hour') AND rental_id = ? LIMIT 1`).bind(r.id).first().catch(() => null))) continue;
       if (col === 'owner_id' && (yes || no) && await ownerBusy()) continue;
       const p = await people(env, r); if (!p) continue;
       await set(env, r.id, `${mine} = ?`, now());
@@ -84,6 +84,16 @@ export async function handoffText(env: Env, user: User, text: string, kw: string
       await logEvent(env.DB, 'handoff.ready', { user: user.id, rental: r.id, data: { who: col === 'owner_id' ? 'owner' : 'customer' } });
       const other = col === 'owner_id' ? p.renter : p.owner;
       await textUser(env, other, `✓ ${firstName(user.name)} confirmed today ${hm12(r.pickup_time!)}${at(r, p.owner)}`, 'pickup', r.id);
+      return true;
+    }
+  }
+
+  /* return-day check: the customer's Y tells the owner */
+  if (OKISH.test(text)) {
+    const r = await env.DB.prepare(`SELECT * FROM rentals WHERE renter_id = ? AND status = 'picked_up' ORDER BY updated_at DESC LIMIT 1`).bind(user.id).first<Rental>().catch(() => null);
+    if (r && await env.DB.prepare(`SELECT 1 FROM events WHERE kind = 'handoff.returncheck' AND rental_id = ? LIMIT 1`).bind(r.id).first().catch(() => null) && await once(env, 'handoff.return_ok', r.id)) {
+      const p = await people(env, r); const rt = r.return_time || r.pickup_time;
+      if (p) await textUser(env, p.owner, `✓ ${firstName(p.renter.name)} confirmed: the ${shortOf(p.listing)} comes back today${rt ? ' ' + hm12(rt) : ''}${at(r, p.owner)}`, 'pickup', r.id);
       return true;
     }
   }
@@ -137,16 +147,19 @@ export async function handoffTick(env: Env): Promise<number> {
     /* 1 · the day's check: from 9am, or 3 hours before an early pickup (never before 7am) */
     if (until > 60 && nowM >= Math.max(7 * 60, Math.min(9 * 60, pick - 180)) && await once(env, 'handoff.daycheck', r.id)) {
       if (r.time_ok_at && now() - r.time_ok_at < 4 * 3600e3) { await set(env, r.id, 'owner_ready_at = COALESCE(owner_ready_at, ?), renter_ready_at = COALESCE(renter_ready_at, ?)', now(), now()); continue; } /* both just agreed the time: no second ask */
-      await textUser(env, p.owner, `Today ${t}${where}: ${cu} picks up the ${item} · have it clean, charged and ready to go · ${DAY_ASK}`, 'pickup', r.id);
+      await textUser(env, p.owner, `Today ${t}${where}: ${cu} picks up the ${item} · ${readyLine(p.listing)} · ${DAY_ASK}`, 'pickup', r.id);
       await textUser(env, p.renter, `Today ${t}${where}: pick up the ${item} from ${o} · be on time · ${DAY_ASK}`, 'pickup', r.id);
       n += 2; continue;
     }
-    /* 2 · one hour before: whoever hasn't confirmed today is chased on every channel, and the other is told. Both confirmed = silence */
-    if (until <= 60 && until > 15 && await once(env, 'handoff.hour', r.id)) {
+    /* 2 · one hour before (or right away for a pickup set under an hour out): everyone gets a reminder (Scott, 11/28).
+       Whoever hasn't confirmed today is asked to, on every channel, and the other is told */
+    if (until <= 60 && until > 5 && await once(env, 'handoff.hour', r.id)) {
       const f = (await env.DB.prepare('SELECT * FROM rentals WHERE id = ?').bind(r.id).first<Rental>()) || r;
+      const inn = until >= 55 ? 'in 1 hour' : `in ${Math.round(until / 5) * 5} min`;
       for (const [me, other, ready] of [[p.owner, p.renter, f.owner_ready_at], [p.renter, p.owner, f.renter_ready_at]] as const) {
-        if (ready) continue;
-        await reachAll(env, me, `${me.id === r.owner_id ? `${cu} picks up the ${item}` : `Pickup of the ${item}`} in 1 hour: ${t}${where} · ${DAY_ASK}`, r.id);
+        const mine = me.id === r.owner_id ? `${cu} picks up the ${item} ${inn}: ${t}${where} · ${readyLine(p.listing)}` : `Pick up the ${item} from ${o} ${inn}: ${t}${where} · be on time`;
+        if (ready) { await textUser(env, me, mine, 'pickup', r.id); n++; continue; }
+        await reachAll(env, me, `${mine} · ${DAY_ASK}`, r.id);
         await textUser(env, other, `${firstName(me.name)} hasn't confirmed today's ${t} pickup yet · text here before heading out`, 'pickup', r.id);
         n += 2;
       }
@@ -161,7 +174,7 @@ export async function handoffTick(env: Env): Promise<number> {
       if (word?.n) continue;
       const mins = (now() - since) / 60000;
       if (mins >= 15 && await once(env, 'handoff.chase', r.id)) { await reachAll(env, missing, `${firstName(waiting.name)} is${where || ' there'} now, waiting ${missing.id === r.owner_id ? 'to pick up' : 'to hand over'} the ${item} · reply here right away`, r.id); n++; }
-      else if (mins >= 45 && await once(env, 'handoff.noshow', r.id)) {
+      else if (mins >= 25 && await once(env, 'handoff.noshow', r.id)) {
         await logEvent(env.DB, 'handoff.noshow_review', { user: missing.id, rental: r.id, data: { missing: missing.id === r.owner_id ? 'owner' : 'customer', waited_min: Math.round(mins) } });
         await addMessage(env, r.id, null, `${firstName(missing.name)} didn't show · Lendo is on it`, 'system');
         await textUser(env, waiting, missing.id === r.owner_id
@@ -171,6 +184,21 @@ export async function handoffTick(env: Env): Promise<number> {
       }
     }
   } catch (e) { await logErr(env.DB, 'handoff tick', e, { rental: r.id }); } }
+  return n;
+}
+
+/* return day (Scott, 11/28): the customer gets one text from 9am local (3h before an early return, never before 7am): time, place, bring it back clean (+ charged/fueled where it applies), on time */
+export async function returnTick(env: Env): Promise<number> {
+  const rows = (await env.DB.prepare(`SELECT r.*, l.lng llng FROM rentals r JOIN listings l ON l.id = r.listing_id WHERE r.status = 'picked_up' AND r.end_day >= date('now', '-2 day') AND r.end_day <= date('now', '+1 day')`).all<Rental & { llng: number | null }>().catch(() => ({ results: [] as (Rental & { llng: number | null })[] }))).results;
+  let n = 0;
+  for (const r of rows) { try {
+    if (backDay(r.end_day) !== localToday(r.llng)) continue;
+    const rt = r.return_time || r.pickup_time, nowM = localMin(r.llng), due = rt ? +rt.split(':')[0] * 60 + +rt.split(':')[1] : 18 * 60;
+    if (nowM < Math.max(7 * 60, Math.min(9 * 60, due - 180)) || nowM > due || !(await once(env, 'handoff.returncheck', r.id))) continue;
+    const p = await people(env, r); if (!p) continue;
+    await textUser(env, p.renter, `Back today${rt ? ' ' + hm12(rt) : ''}${at(r, p.owner)}: the ${shortOf(p.listing)} to ${firstName(p.owner.name)} · ${backLine(p.listing)} · be on time · ${DAY_ASK}`, 'pickup', r.id);
+    n++;
+  } catch (e) { await logErr(env.DB, 'return tick', e, { rental: r.id }); } }
   return n;
 }
 

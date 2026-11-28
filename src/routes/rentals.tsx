@@ -1,3 +1,4 @@
+import { backLine } from '../lib/shortname';
 import { confirmTime, rentalIcs, spotOf } from '../lib/handoff';
 import { shortOf } from '../lib/shortname';
 import { Hono } from 'hono';
@@ -72,9 +73,9 @@ rentals.post('/i/:id/rent', async (c) => {
 
 // ---------- Rental page ----------
 // Community agreement: the customer's promise to the owner (prototype "Your promise to …"), signed before pickup
-const PROMISES = (owner: string, dep?: string) => [
+const PROMISES = (owner: string, dep?: string, back = 'clean') => [
   `I’ll be on time. If I’m running late, I’ll text ${owner}`,
-  `I’ll treat it like my neighbor’s and bring it back clean and working. If I break or lose it, I’ll pay to fix or replace it${dep ? `, up to the ${dep} hold on my card. If ${owner} and I disagree, Lendo’s AI decides from the photos and what we each say, and we both go with it` : ''}`,
+  `I’ll treat it like my neighbor’s and bring it back ${back} and working. If I break or lose it, I’ll pay to fix or replace it${dep ? `, up to the ${dep} hold on my card. If ${owner} and I disagree, Lendo’s AI decides from the photos and what we each say, and we both go with it` : ''}`,
   `I use it at my own risk. ${owner} and Lendo aren’t responsible if I get hurt`,
 ];
 
@@ -283,7 +284,7 @@ rentals.get('/r/:id', requireUser, async (c) => {
             <dialog id="promView" class="psheet"><div class="psheet-in">
               <div class="psheet-h"><b>{isOwner ? `${cu}’s promise to you` : `Your promise to ${ow}`}</b><button type="button" class="psheet-x" aria-label="Close" onclick="this.closest('dialog').close()" dangerouslySetInnerHTML={{ __html: X_SVG }} /></div>
               <div class="hint">{it.name} · {fmtRange(r.start_day, r.end_day)}</div>
-              <div class="plist">{PROMISES(ow, (r.deposit_cents || 0) > 0 ? money(r.deposit_cents!) : undefined).map(t => <div class="prom"><span class="pbox on">✓</span><span>{t}</span></div>)}</div>
+              <div class="plist">{PROMISES(ow, (r.deposit_cents || 0) > 0 ? money(r.deposit_cents!) : undefined, backLine(it).replace('bring it back ', '').replace(' and ', ', ')).map(t => <div class="prom"><span class="pbox on">✓</span><span>{t}</span></div>)}</div>
               <div class="psig">{r.promise_sig ? <img src={'/p/' + r.promise_sig} alt="Signature" /> : null}<div class="hint row" style="justify-content:space-between"><span>Signed by {isOwner ? cu : 'you'}</span><span>{when}</span></div></div>
               <div class="hint" style="text-align:center;margin-top:8px">{isOwner ? 'You have a copy' : `${ow} has a copy too`}</div>
             </div></dialog>
@@ -295,7 +296,7 @@ rentals.get('/r/:id', requireUser, async (c) => {
             <dialog id="promSign" class="psheet"><form method="post" action={'/r/' + r.id + '/promise'} class="psheet-in" id="promForm">
               <div class="psheet-h"><b>Your promise to {ow}</b><button type="button" class="psheet-x" aria-label="Close" onclick="this.closest('dialog').close()" dangerouslySetInnerHTML={{ __html: X_SVG }} /></div>
               <div class="hint">Neighbor to neighbor. Tap each one</div>
-              <div class="plist">{PROMISES(ow, (r.deposit_cents || 0) > 0 ? money(r.deposit_cents!) : undefined).map((t, i) => <label class="prom"><input type="checkbox" name={'p' + i} required /><span class="pbox"></span><span>{t}</span></label>)}</div>
+              <div class="plist">{PROMISES(ow, (r.deposit_cents || 0) > 0 ? money(r.deposit_cents!) : undefined, backLine(it).replace('bring it back ', '').replace(' and ', ', ')).map((t, i) => <label class="prom"><input type="checkbox" name={'p' + i} required /><span class="pbox"></span><span>{t}</span></label>)}</div>
               <div class="psig"><div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:13px">Sign with your finger</b><button type="button" class="btn sm" id="sigClear" style="height:30px">Clear</button></div>
                 <canvas id="sigpad" width="640" height="200" aria-label="Signature pad"></canvas>
                 <div class="hint">Your finger signature is your signature</div></div>
