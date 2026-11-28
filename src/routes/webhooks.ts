@@ -12,6 +12,7 @@ import { parseInbound, textUser } from '../lib/blooio';
 import { linqOn, linqParse, linqShareCard, linqVerify } from '../lib/linq';
 import { ensureUser, rentalById, unpauseTexted, userByPhone, userById } from '../lib/db';
 import { loginLink, approvePair, pairNext } from '../lib/auth';
+import { setUserWhere } from '../lib/where';
 import { parseHM, hm12, accept, activeRentalFor, decline, holdDeposit, markHeld, relay, heldTogether, payoutAsk } from '../lib/rentals';
 import { onDispute } from '../lib/claims';
 import { hmacHex, normPhone, timingSafeEq, firstName, money, fmtDay } from '../lib/util';
@@ -168,17 +169,19 @@ async function inboundText(c: Context<{ Bindings: Env; Variables: Vars }>, phone
     const link = await loginLink(c.env, phone, rq?.next || pNext);
     const TERMS = ` · by continuing you agree to the Terms ${c.env.APP_URL.replace(/^https?:\/\//, '')}/terms`;
     await logEvent(c.env.DB, 'terms.shown', { user: nu.id, data: { via: 'welcome text' } });
-    if (rq) { await textUser(c.env, nu, `Welcome to Lendo! Finish renting the ${rq.name} here: ${link} · Lendo texts cover logins, rentals and alerts you turn on · msg frequency varies · msg & data rates may apply · reply HELP for help, STOP to opt out${TERMS}`, 'login'); return c.json({ ok: true, rent: rq.id }); }
-    await textUser(c.env, nu, gift
-      ? `Welcome to Lendo! ${giftVar === 'a' ? '$5 off' : 'Your $5 gift card is on'} your first rental of an item $15/day+${giftVar === 'a' ? ' is on' : ''}. You're in: ${link} · Lendo texts cover logins, rentals and alerts you turn on · msg frequency varies · msg & data rates may apply · reply HELP for help, STOP to opt out${TERMS}`
-      : `Welcome to Lendo! You're in: ${link} · Lendo texts cover logins, rentals and alerts you turn on · msg frequency varies · msg & data rates may apply · reply HELP for help, STOP to opt out${TERMS}`, 'login');
-    if (gift) return c.json({ ok: true, welcomed: true });
-    return handleText(c, nu, text, 'text'); /* "Hi! I need a ladder" → matches */
+    const LEGAL = ` · Lendo texts cover logins, rentals and alerts you turn on · msg frequency varies · msg & data rates may apply · reply HELP for help, STOP to opt out${TERMS}`;
+    if (rq) { await textUser(c.env, nu, `Welcome! Finish renting the ${rq.name} here: ${link}${LEGAL}`, 'login'); return c.json({ ok: true, rent: rq.id }); } /* mid-rent: the link can't wait for the 3 taps */
+    /* 3-tap signup (Scott, 11/28): OK → neighborhood → contact card → 👍 link. Three replies = past Apple's unknown-sender filter + Linq's 3-reply target; no link until the end */
+    const giftLine = gift ? (giftVar === 'a' ? '$5 off your first rental of an item $15/day+ is on · ' : 'Your $5 gift card is on your first rental of an item $15/day+ · ') : '';
+    await textUser(c.env, nu, `Welcome! ${giftLine}${HOOD_Q}${LEGAL}`, 'login');
+    await logEvent(c.env.DB, 'signup.step', { user: nu.id, data: { step: 'hood' } });
+    if (!gift && FIND_RE.test(text)) return handleText(c, nu, text, 'text'); /* "Hi! I need a ladder" → matches */
+    return c.json({ ok: true, welcomed: true });
   }
   /* the login page's button ("OK, log me in") or someone just asking to get in → a login link, every time */
   if (paired) return c.json({ ok: true, paired: true }); /* the computer logs itself in; no link, no reply (Scott, 11/25) */
   if (/^(OK )?(LOG ME IN|LOG IN|LOGIN|SIGN IN|SIGN ME IN)[A-Z ]*$/.test(kw)) {
-    await textUser(c.env, user, `You're in: ${await loginLink(c.env, phone, pNext)}`, 'login'); await logEvent(c.env.DB, 'login.text', { user: user.id, data: { via: sms ? 'sms' : 'text' } });
+    await textUser(c.env, user, `👍 ${await loginLink(c.env, phone, pNext)}`, 'login'); await logEvent(c.env.DB, 'login.text', { user: user.id, data: { via: sms ? 'sms' : 'text' } });
     return c.json({ ok: true, login: true });
   }
   { const rq = await rentAsk(c.env, text); /* a member who was logged out tapped Rent on an item page */
@@ -194,6 +197,29 @@ async function inboundText(c: Context<{ Bindings: Env; Variables: Vars }>, phone
 // One brain for everything a person sends Lendo — by text or typed in the web inbox.
 const FIND_RE = /^\s*(i\s+)?(rent|need|looking for|anyone have|anybody have|does anyone have|who has|find|borrow|want to rent|wanna rent)\b/i;
 
+export const HOOD_Q = 'Which neighborhood are your things in? Type it';
+export const CARD_Q = 'Tap card above so texts reach you · reply Y when saved';
+/* signup taps 2 and 3, read off the last Lendo text (like the OK acks). Returns a response, or null to handle the text as usual */
+async function signupStep(c: Context<{ Bindings: Env; Variables: Vars }>, user: User, text: string, kw: string) {
+  if (/^(STOP|UNSUBSCRIBE|CANCEL|HELP|START)$/.test(kw)) return null;
+  const last = (await c.env.DB.prepare(`SELECT body FROM outbound_texts WHERE user_id = ? ORDER BY created_at DESC LIMIT 1`).bind(user.id).first<{ body: string }>().catch(() => null))?.body || '';
+  const done = async () => { await textUser(c.env, user, `👍 ${await loginLink(c.env, user.phone)}`, 'login'); await logEvent(c.env.DB, 'signup.step', { user: user.id, data: { step: 'done' } }); return c.json({ ok: true, signup: 'done' }); };
+  if ((last.includes(HOOD_Q) || last.includes(HOOD_RETRY)) && text.length <= 60 && !FIND_RE.test(text)) {
+    const w = await setUserWhere(c.env, user, text, 'signup text').catch(() => null);
+    if (!w) { await textUser(c.env, user, HOOD_RETRY, 'login'); return c.json({ ok: true, signup: 'hood_retry' }); }
+    await logEvent(c.env.DB, 'signup.step', { user: user.id, data: { step: 'card', hood: w.hood } });
+    if (linqOn(c.env) && !(user as any).android) {
+      const r = await linqShareCard(c.env, user.phone);
+      await logEvent(c.env.DB, r.ok ? 'linq.card' : 'linq.card_failed', { user: user.id, data: r.error ? { err: r.error } : undefined });
+      if (r.ok) { await textUser(c.env, user, CARD_Q, 'login'); return c.json({ ok: true, signup: 'card' }); }
+    }
+    return done(); /* no card to save (Android / card not set up): straight to the end */
+  }
+  if (last.includes(CARD_Q) && /^\W*(y|yes|yep|yeah|ya|saved|done|ok|okay|k|👍)\W*$/i.test(text)) return done();
+  return null;
+}
+const HOOD_RETRY = 'Couldn’t find that one · type a neighborhood or cross streets, like Park Slope or 29th & 9th';
+
 export async function handleText(c: Context<{ Bindings: Env; Variables: Vars }>, user: User, text: string, via: 'text' | 'web') {
   let kw = text.toUpperCase().replace(/[^A-Z ]/g, '').trim();
   /* soft opt-outs (Linq only blocks exact keywords; Lendo must catch the rest) → same as STOP */
@@ -201,6 +227,7 @@ export async function handleText(c: Context<{ Bindings: Env; Variables: Vars }>,
   await c.env.DB.prepare('INSERT INTO inbound_texts (id, user_id, body, via, created_at) VALUES (?,?,?,?,?)').bind(crypto.randomUUID(), user.id, text.slice(0, 500), via, Date.now()).run().catch(() => {});
   if (!user.replied && via === 'text') { await c.env.DB.prepare('UPDATE users SET replied = 1 WHERE id = ?').bind(user.id).run(); user.replied = 1; }
   if (via === 'text') await unpauseTexted(c.env.DB, user.id).catch(() => 0);
+  if (via === 'text') { const st = await signupStep(c, user, text, kw); if (st) return st; }
   /* contact card: after their reply, up to 3 times, at most once a day, iMessage line only (Linq: share once a day until saved; no way to know they saved it) */
   if (via === 'text' && linqOn(c.env) && !(user as any).android) c.executionCtx.waitUntil((async () => {
     await new Promise(r => setTimeout(r, 4000)); /* after Lendo's answer to this text, so the chat has an outbound first */
