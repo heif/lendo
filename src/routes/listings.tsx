@@ -431,6 +431,10 @@ a.forEach(function(x){var i=document.createElement('img');i.src=x.thumb||x.src;i
         <div style="display:flex;gap:10px;align-items:flex-end">
           <label class="field" style="flex:1"><span>Name</span><input name="name" value={it.name} required maxlength={80} /></label>
         </div>
+        <label class="field"><span>Description</span><textarea name="description" id="desc" maxlength={600} placeholder="Model · what’s included · condition · good for">{it.description || ''}</textarea></label>
+        <div class="dmeter" id="dmeter"></div>
+        <script src="/details.js"></script>
+        <script dangerouslySetInnerHTML={{ __html: `lendoDetailsBind(document.getElementById('desc'), document.getElementById('dmeter'))` }} />
         <div style="display:flex;gap:10px">
           <div class="field" style="flex:1"><span>Price</span>
             {/* same −/+ price tag as the listing flow (Scott, 11/27); $0 = free lend, else at least the minimum */}
@@ -451,18 +455,14 @@ w.addEventListener('pointerdown',function(e){var x=e.target.closest('button');if
             : <div class="grdpick" style="margin-top:4px">{GRADES.map(g => <label><input type="radio" name="grade" value={g} checked={g === gr.letter} /><Grade g={g} /></label>)}</div>}
         </div>
         {/* item value = the deposit hold on every rental. Set by Lendo's AI in the background about an hour after listing; the owner can ask for it now. The one appeal is tucked away on purpose */}
-        <div class="field"><span>Value</span>
-          {it.value_cents && it.value_src !== 'est' ? <div><b>{money(it.value_cents)}</b> <span class="hint">· set by Lendo · customers get a hold for this at pickup, like a hotel check-in, not a charge{it.value_why ? ' · ' + it.value_why : ''}</span>
+        <div class="field"><span style="margin-bottom:1px">Value</span>
+          {it.value_cents && it.value_src !== 'est' ? <div style="line-height:1.25"><b style="font-size:20px;line-height:1">{money(it.value_cents)}</b> <span class="hint">· set by Lendo · customers get a hold for this at pickup, like a hotel check-in, not a charge{it.value_why ? ' · ' + it.value_why : ''}</span>
               {it.value_cents > HIGH_CENTS && !(await photosOk(c.env, it)) ? <div class="hint" style="margin-top:4px;color:#b3261e;font-weight:700">Holds stop at {money(HIGH_CENTS)} until this has 2 or more photos of yours{it.stock_photo ? ' (it has a standard web photo now)' : ''}</div> : null}
               {!it.value_appeal ? <div class="hint" style="margin-top:4px"><a href={`/listings/${it.id}/value`} style="color:inherit">Looks wrong?</a></div> : null}</div>
             : <div class="hint">Lendo sets it right after listing · customers get a hold for it at pickup, like a hotel check-in, not a charge · <button type="submit" formaction={`/listings/${it.id}/value/now`} formnovalidate style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline">get it now</button></div>}
         </div>
         {/* asked when the grade isn't A: customers see it, the value accounts for it, and it's on file if there's a problem later */}
         {(gr.letter !== 'A' || it.issues) ? <label class="field" id="issues"><span>Known issues</span><textarea name="issues" maxlength={600} placeholder="What’s wrong with it: scratches, a missing part, a weak battery" style="min-height:60px">{it.issues || ''}</textarea></label> : null}
-        <label class="field"><span>Description</span><textarea name="description" id="desc" maxlength={600} placeholder="Model · what’s included · condition · good for">{it.description || ''}</textarea></label>
-        <div class="dmeter" id="dmeter"></div>
-        <script src="/details.js"></script>
-        <script dangerouslySetInnerHTML={{ __html: `lendoDetailsBind(document.getElementById('desc'), document.getElementById('dmeter'))` }} />
         {/* availability: Mon–Sun grid, 4 weeks, tap a day to turn it off (grey, struck through) · rented days locked */}
         <div class="field" style="margin-top:14px"><span>Availability</span></div>
         <div class="hint" style="margin:-4px 0 6px">Tap the days it’s not available</div>
