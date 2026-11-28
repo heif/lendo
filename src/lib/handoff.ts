@@ -54,13 +54,18 @@ export async function confirmTime(env: Env, r: Rental, via: string): Promise<boo
 }
 
 /* a text from someone in a confirmed rental. true = handled here, nothing else to do with it */
-export async function handoffText(env: Env, user: User, text: string, kw: string): Promise<boolean> {
+/* One rule (Scott, 11/28): a short reply (OK, Y, YES, NO, 👍) answers the LAST thing Lendo asked this person, about THAT rental — never a guess
+   across their rentals. `about` = the text being answered (a 👍 on an older text passes that text); default = the last text Lendo sent them */
+export async function handoffText(env: Env, user: User, text: string, kw: string, about?: { body: string; rental_id: string | null } | null): Promise<boolean> {
   const yes = kw === 'YES' || kw === 'Y', no = kw === 'NO' || kw === 'N';
+  const last = about || await env.DB.prepare(`SELECT body, rental_id FROM outbound_texts WHERE user_id = ? ORDER BY created_at DESC LIMIT 1`).bind(user.id).first<{ body: string; rental_id: string | null }>().catch(() => null);
+  const asked = !last ? '' : last.body.includes(TIME_ASK) ? 'time' : last.body.includes(DAY_ASK) ? 'day' : /reply YES or NO/i.test(last.body) ? 'yesno' : '';
+  const lastR = last?.rental_id ? await env.DB.prepare('SELECT * FROM rentals WHERE id = ?').bind(last.rental_id).first<Rental>().catch(() => null) : null;
   const ownerBusy = async () => !!(await env.DB.prepare(`SELECT 1 FROM rentals WHERE owner_id = ? AND status = 'held' LIMIT 1`).bind(user.id).first().catch(() => null)); /* a waiting request owns the owner's YES/NO */
 
   /* owner answers a requested time */
-  if (yes || no) {
-    const r = await open(env, 'owner_id', user.id, 'time_ask IS NOT NULL');
+  if ((yes || no) && asked === 'yesno') {
+    const r = lastR && lastR.owner_id === user.id && lastR.status === 'confirmed' && lastR.time_ask ? lastR : null;
     if (r && !(await ownerBusy())) {
       const p = await people(env, r); if (!p) return false;
       const ask = r.time_ask!, nm = firstName(p.owner.name);
@@ -82,10 +87,10 @@ export async function handoffText(env: Env, user: User, text: string, kw: string
   }
 
   /* pickup-day check: Y from either side */
-  if (OKISH.test(text)) {
+  if (OKISH.test(text) && asked === 'day' && lastR?.status === 'confirmed') {
     for (const [col, mine] of [['renter_id', 'renter_ready_at'], ['owner_id', 'owner_ready_at']] as const) {
-      const r = await open(env, col, user.id, `pickup_time IS NOT NULL AND ${mine} IS NULL AND start_day = '${localToday()}'`);
-      if (!r || !(await env.DB.prepare(`SELECT 1 FROM events WHERE kind IN ('handoff.daycheck', 'handoff.hour') AND rental_id = ? LIMIT 1`).bind(r.id).first().catch(() => null))) continue;
+      const r = lastR[col] === user.id && lastR.pickup_time && !lastR[mine] ? lastR : null;
+      if (!r) continue;
       if (col === 'owner_id' && (yes || no) && await ownerBusy()) continue;
       const p = await people(env, r); if (!p) continue;
       await set(env, r.id, `${mine} = ?`, now());
@@ -98,8 +103,8 @@ export async function handoffText(env: Env, user: User, text: string, kw: string
   }
 
   /* return-day check: the customer's Y tells the owner */
-  if (OKISH.test(text)) {
-    const r = await env.DB.prepare(`SELECT * FROM rentals WHERE renter_id = ? AND status = 'picked_up' ORDER BY updated_at DESC LIMIT 1`).bind(user.id).first<Rental>().catch(() => null);
+  if (OKISH.test(text) && asked === 'day') {
+    const r = lastR && lastR.renter_id === user.id && lastR.status === 'picked_up' ? lastR : null;
     if (r && await env.DB.prepare(`SELECT 1 FROM events WHERE kind = 'handoff.returncheck' AND rental_id = ? LIMIT 1`).bind(r.id).first().catch(() => null) && await once(env, 'handoff.return_ok', r.id)) {
       const p = await people(env, r); const rt = r.return_time || r.pickup_time;
       if (p) await textUser(env, p.owner, `✓ ${firstName(p.renter.name)} confirmed: the ${shortOf(p.listing)} comes back today${rt ? ' ' + hm12(rt) : ''}${at(r, p.owner)}`, 'pickup', r.id);
@@ -108,9 +113,9 @@ export async function handoffText(env: Env, user: User, text: string, kw: string
   }
 
   /* customer: OK = confirm the time; a time = request another */
-  { const r = await open(env, 'renter_id', user.id, 'pickup_time IS NOT NULL AND time_ok_at IS NULL');
+  if (OKISH.test(text)) return asked === 'time' && lastR && lastR.renter_id === user.id ? confirmTime(env, lastR, 'text') : false;
+  { const r = lastR && lastR.renter_id === user.id && lastR.status === 'confirmed' && lastR.pickup_time && !lastR.time_ok_at ? lastR : await open(env, 'renter_id', user.id, 'pickup_time IS NOT NULL AND time_ok_at IS NULL');
     if (r) {
-      if (OKISH.test(text)) return confirmTime(env, r, 'text');
       const t = timeIn(text);
       if (t && t !== r.pickup_time) {
         const p = await people(env, r); if (!p) return false;
