@@ -738,6 +738,7 @@ browse.get('/terms', async (c) => {
         <h3 style={H2}>Rentals</h3>
         <ul style={UL}>
           <li>Owners set prices and dates and must own what they list; customers pay the rent plus state and local tax</li>
+          <li>Pickup: both people agree on a time and place and are on time. Owners hand items over clean, charged and ready to use. A customer who doesn’t show up for an agreed pickup isn’t refunded; if the owner doesn’t show up, the customer gets a full refund</li>
           <li>Lendo charges owners a 15% fee out of the rent</li>
           <li>Cards are held when a rental is requested, charged when the owner says YES, and released on NO or expiry</li>
           <li>Every rental has a deposit: a hold on the customer’s card for the item’s value (like a hotel check-in, not a charge), placed at pickup and released after return. It covers damage, missing parts, a late return (one day’s rent at the item’s daily price per started late day) and an item that isn’t returned. Lendo’s AI sets the value</li>

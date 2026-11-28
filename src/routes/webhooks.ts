@@ -14,6 +14,7 @@ import { ensureUser, rentalById, unpauseTexted, userByPhone, userById } from '..
 import { loginLink, approvePair, pairNext } from '../lib/auth';
 import { parseHM, hm12, accept, activeRentalFor, decline, holdDeposit, markHeld, relay, heldTogether, payoutAsk } from '../lib/rentals';
 import { onDispute } from '../lib/claims';
+import { handoffText } from '../lib/handoff';
 import { hmacHex, normPhone, timingSafeEq, firstName, money, fmtDay } from '../lib/util';
 
 export const webhooks = new Hono<{ Bindings: Env; Variables: Vars }>();
@@ -114,7 +115,10 @@ webhooks.post('/webhooks/linq', async (c) => {
       return c.json({ ok: true, line: st });
     }
     if (m.event !== 'message.received') {
-      if (m.event === 'reaction.added') { const d = j.data || {}; const ph = normPhone(String(d.from || d.from_handle?.handle || '')); const tu = ph && !d.is_from_me ? await userByPhone(c.env.DB, ph) : null; if (tu) { await recordTap(c.env, tu.id, 'tapback ' + (d.reaction_type || '')); await logEvent(c.env.DB, 'text.tap', { user: tu.id }); } return c.json({ ok: true, tap: !!tu }); }
+      if (m.event === 'reaction.added') { const d = j.data || {}; const ph = normPhone(String(d.from || d.from_handle?.handle || '')); const tu = ph && !d.is_from_me ? await userByPhone(c.env.DB, ph) : null; if (tu) { await recordTap(c.env, tu.id, 'tapback ' + (d.reaction_type || '')); await logEvent(c.env.DB, 'text.tap', { user: tu.id });
+          /* a 👍 on a confirm ask = the confirmation; only when the liked text can be found and it asked to confirm */
+          const mid = String(d.message_id || d.message?.id || d.target_message_id || ''); const liked = mid ? await c.env.DB.prepare('SELECT body FROM outbound_texts WHERE provider_id = ? AND user_id = ?').bind(mid, tu.id).first<{ body: string }>().catch(() => null) : null;
+          if (liked && /to confirm/i.test(liked.body) && !/dislike|question|thumbs_?down/i.test(String(d.reaction_type || ''))) await handoffText(c.env, tu, '👍', '').catch(() => false); } return c.json({ ok: true, tap: !!tu }); }
       if (m.event.startsWith('message.')) { const d = j.data || {}; await logEvent(c.env.DB, 'text.status', { data: { status: m.event.slice(8), id: d.id || d.message_id || d.message?.id || null, err: d.error || d.error_message || d.reason || null, via: d.service || null } }); }
       return c.json({ ok: true, logged: m.event });
     }
@@ -147,7 +151,9 @@ async function inboundText(c: Context<{ Bindings: Env; Variables: Vars }>, phone
   const m = { text: body };
   const user = await userByPhone(c.env.DB, phone);
   const text = m.text.trim();
-  if (user && TAP_RE.test(text)) { await recordTap(c.env, user.id, text); await logEvent(c.env.DB, 'text.tap', { user: user.id }); return c.json({ ok: true, tap: true }); } /* 'Liked "…"' = a tapback, not a message */
+  if (user && TAP_RE.test(text)) { await recordTap(c.env, user.id, text); await logEvent(c.env.DB, 'text.tap', { user: user.id });
+    if (/^(Liked|Loved|Emphasized)\s/i.test(text) && /to confirm/i.test(text)) await handoffText(c.env, user, '👍', '').catch(() => false); /* a 👍 on a confirm ask = the confirmation */
+    return c.json({ ok: true, tap: true }); } /* 'Liked "…"' = a tapback, not a message */
   const kw = text.toUpperCase().replace(/[^A-Z ]/g, '').trim();
   const pairM = text.match(/log me in\W*([A-Za-z0-9]{6})\s*$/i); /* the computer's QR: "OK, log me in · K7Q2XM" */
   const paired = pairM && /^\+1\d{10}$/.test(phone) ? await approvePair(c.env, pairM[1], phone) : false;
@@ -237,6 +243,8 @@ export async function handleText(c: Context<{ Bindings: Env; Variables: Vars }>,
   })().catch(() => {}));
   /* texting Lendo turns rental texts on (documented opt-in method 2 at lendo.co/sms) — but never after STOP, which has its own START */
   if (via === 'text' && user.sms_ok === 0 && user.texts && !/^(STOP|UNSUBSCRIBE|CANCEL|END|QUIT|STOPALL)$/.test(kw)) { await c.env.DB.prepare('UPDATE users SET sms_ok = 1 WHERE id = ?').bind(user.id).run().catch(() => 0); user.sms_ok = 1; await logEvent(c.env.DB, 'sms.optin', { user: user.id, data: { via: 'texted Lendo', body: text.slice(0, 60) } }); }
+  /* handoff (Scott, 11/28): time confirmed / another requested / pickup-day Y — before the plain OK acks and before anything is relayed */
+  if (via === 'text' && await handoffText(c.env, user, text, kw)) return c.json({ ok: true, handoff: true });
   if (kw === 'OK' || kw === 'OKAY' || kw === 'K' || kw === 'GOT IT' || kw === 'THANKS' || kw === 'THANK YOU') {
     /* OK to a Lendo confirm ask = acknowledged; no reply (the inbound text already reset Blooio's count) */
     const last = await c.env.DB.prepare(`SELECT body FROM outbound_texts WHERE user_id = ? ORDER BY created_at DESC LIMIT 1`).bind(user.id).first<{ body: string }>().catch(() => null);

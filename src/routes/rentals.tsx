@@ -1,3 +1,4 @@
+import { confirmTime, rentalIcs, spotOf } from '../lib/handoff';
 import { shortOf } from '../lib/shortname';
 import { Hono } from 'hono';
 import { logEvent } from '../lib/log';
@@ -80,7 +81,7 @@ const PROMISES = (owner: string, dep?: string) => [
 /* meetup timing helpers (times are "HH:MM" local to the item) */
 const TIMES = Array.from({ length: 31 }, (_, i) => { const m = 7 * 60 + i * 30; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); });
 const fmtHM = (t: string) => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + (m ? ':' + String(m).padStart(2, '0') : '') + (h < 12 ? 'am' : 'pm'); };
-const timeWord = (t?: string | null) => t ? ' ~' + fmtHM(t) : '';
+const timeWord = (t?: string | null) => t ? ' ' + fmtHM(t) : ''; /* no "~": the time is a real appointment (Scott, 11/28) */
 const dayWord = (d: string, lng?: number | null) => { const t = localToday(lng); return d === t ? 'today' : d === addDays(t, 1) ? 'tomorrow' : d < t ? fmtDay(d) + ' (late)' : fmtDay(d); };
 const nowMin = (lng?: number | null) => { const p = new Intl.DateTimeFormat('en-US', { timeZone: tzFor(lng), hour: 'numeric', minute: 'numeric', hour12: false }).formatToParts(new Date()); const g = (k: string) => Number(p.find(x => x.type === k)?.value || 0); return (g('hour') % 24) * 60 + g('minute'); };
 /* "I'm here" shows when a meetup is due: the day has come, and if a time is set, from an hour before it */
@@ -166,13 +167,18 @@ rentals.get('/r/:id', requireUser, async (c) => {
           /* A · clean list (11/22): one size, each step's detail on its own line, promise is a step, Cancel in a footer */
           const how = stage === 1 && !r.pickup_time ? `set a time with ${nm} in the chat` : stage === 2 && !r.return_time ? `set a return time with ${nm} in the chat` : null;
           const signed = !!r.promise_at, promNow = stage === 1 && !signed;
+          /* who has confirmed the pickup time (handoff.ts) */
+          const conf = stage !== 1 || !r.pickup_time ? null
+            : isOwner ? (r.time_ask ? `${nm} requests ${fmtHM(r.time_ask)} · text YES or NO` : r.time_ok_at ? `✓ ${nm} confirmed the time` : `waiting for ${nm} to confirm the time`)
+            : r.time_ok_at ? '✓ you confirmed the time' : r.time_ask ? `you asked for ${fmtHM(r.time_ask)} · waiting for ${nm}` : <button type="submit" form="timeOkForm" class="btn sm pri" style="margin:4px 0">Confirm {fmtHM(r.pickup_time)}</button>;
+          const cal = stage === 1 && r.pickup_time ? <a href={`/r/${r.id}/cal.ics`} style="color:inherit">Add to calendar</a> : null;
           const sep = (xs: any[]) => xs.filter(Boolean).flatMap((x, k) => k ? [' · ', x] : [x]);
           const S: [string, any[]][] = [
             [isOwner ? `${nm} asked` : 'You asked', stage === 0 ? [isOwner ? `you’d earn ${earn} after ${c.env.FEE_PCT}% fee` : `${tot} held (not a charge)`] : []],
             [stage === 0 ? (isOwner ? 'Say YES or NO' : `Waiting for ${nm}’s YES`) : (isOwner ? 'You said YES' : `${nm} said YES`), stage >= 1 ? [isOwner ? `you earn ${earn}` : `${tot} paid` + (comboN > 1 ? ` · one charge for ${comboN} items` : '')] : isOwner ? [] : ['charged only if YES']],
             [signed ? (isOwner ? `${nm} signed Promise` : 'You signed Promise') : isOwner ? `${nm}’s Promise` : `Sign Promise to ${nm}`,
               signed ? [<u onclick="document.getElementById('promView').showModal()">View</u>] : promNow ? (isOwner ? ['not signed yet · reminder texted'] : []) : stage === 0 ? ['before pickup'] : []],
-            [stage > 2 || r.status === 'picked_up' ? 'Picked up' : 'Pickup ' + dayWord(r.start_day, it.lng) + timeWord(r.pickup_time), stage === 1 && !promNow ? [spot, chg, how, pickNote] : stage >= 2 || stage === 0 || promNow ? [pickNote] : []],
+            [stage > 2 || r.status === 'picked_up' ? 'Picked up' : 'Pickup ' + dayWord(r.start_day, it.lng) + timeWord(r.pickup_time), stage === 1 && !promNow ? [conf, spot, chg, how, pickNote, cal] : stage === 1 ? [conf, pickNote, cal] : [pickNote]],
             [stage === 3 ? 'Returned' : 'Return ' + dayWord(backDay(r.end_day), it.lng) + timeWord(r.return_time || r.pickup_time), stage === 2 ? [spot, chg, how, retNote] : [retNote]],
           ];
           const now = stage === 0 ? 1 : promNow ? 2 : stage === 1 ? 3 : stage === 2 ? 4 : 5;
@@ -309,6 +315,7 @@ f.addEventListener('change',ok);f.addEventListener('submit',function(){document.
         })() : null}
 
         {/* quick actions */}
+        <form method="post" action={'/r/' + r.id + '/time-ok'} id="timeOkForm" hidden></form>
         {/* customer cancel: free before YES, 50% back after YES */}
         {!isOwner && (r.status === 'held' || r.status === 'confirmed') ? (
           <form method="post" action={'/r/' + r.id + '/cancel'} onsubmit={r.status === 'confirmed' ? `return confirm('Cancel? You get ${money(Math.round(r.total_cents / 2))} back — ${firstName(other.name)} already said yes')` : "return confirm('Cancel request? Nothing is charged')"} id="cancelForm" hidden>
@@ -452,6 +459,19 @@ rentals.post('/r/:id/time', requireUser, async (c) => {
   const it = (await listingById(c.env.DB, r.listing_id))!;
   await relay(c.env, r, u, `${kind === 'return' ? 'Return' : 'Pickup'} ${dayWord(kind === 'return' ? backDay(r.end_day) : r.start_day, it.lng)} around ${fmtHM(t)}?`, 'web');
   return c.redirect('/r/' + r.id);
+});
+/* customer confirms the pickup time on the page (same as texting OK) */
+rentals.post('/r/:id/time-ok', requireUser, async (c) => {
+  const u = c.get('user')!; const r = await rentalById(c.env.DB, c.req.param('id'));
+  if (!r || r.renter_id !== u.id) return c.notFound();
+  await confirmTime(c.env, r, 'web');
+  return c.redirect('/r/' + r.id);
+});
+rentals.get('/r/:id/cal.ics', requireUser, async (c) => {
+  const u = c.get('user')!; const r = await rentalById(c.env.DB, c.req.param('id'));
+  if (!r || (r.owner_id !== u.id && r.renter_id !== u.id) || !r.pickup_time) return c.notFound();
+  const it = await listingById(c.env.DB, r.listing_id), owner = await userById(c.env.DB, r.owner_id);
+  return c.body(rentalIcs(r, it?.name || 'Lendo rental', owner ? spotOf(r, owner) : '', `${c.env.APP_URL}/r/${r.id}`), 200, { 'content-type': 'text/calendar; charset=utf-8', 'content-disposition': 'attachment; filename="lendo.ics"' });
 });
 rentals.post('/r/:id/spot', requireUser, async (c) => {
   const u = c.get('user')!; const r = await rentalById(c.env.DB, c.req.param('id'));

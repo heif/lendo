@@ -57,6 +57,7 @@ export type Rental = {
   id: string; listing_id: string; owner_id: string; renter_id: string; start_day: string; end_day: string; days: number;
   rent_cents: number; fee_cents: number; total_cents: number;
   pickup_time?: string | null; return_time?: string | null;
+  time_ok_at?: number | null; time_ask?: string | null; owner_ready_at?: number | null; renter_ready_at?: number | null; /* handoff.ts */
   promise_at?: number | null; promise_sig?: string | null; promise_nudged?: number;
   status: 'inquiry' | 'requested' | 'held' | 'confirmed' | 'picked_up' | 'returned' | 'closed' | 'declined' | 'expired' | 'canceled';
   stripe_checkout_id: string | null; stripe_payment_intent: string | null; paid_out: number; meet_spot: string | null;

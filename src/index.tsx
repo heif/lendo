@@ -7,6 +7,7 @@ import { runJobs } from './lib/jobs';
 import { expireExtensions } from './lib/extend';
 import { weeklyOwnerText } from './lib/weekly';
 import { nudgePromises } from './lib/rentals';
+import { handoffTick } from './lib/handoff';
 import { pretty } from './routes/pretty';
 import { backfillUrls } from './lib/urls';
 import { selfMigrate } from './lib/migrate';
@@ -95,6 +96,7 @@ export default {
     const n = await expireHolds(env);
     if (n) console.log(`expired ${n} held requests`);
     try { const e = await escalateHolds(env); if (e) console.log(`escalated ${e} requests by email`); } catch (e) { console.warn('escalate', e); }
+    try { const h = await handoffTick(env); if (h) console.log(`handoff: ${h} texts`); } catch (e) { console.warn('handoff', e); }
     try { const c = await chaseHolds(env); if (c) console.log(`chase: ${c} texts`); } catch (e) { console.warn('chase', e); }
     try { const d = await depositsDue(env); if (d) console.log(`deposits: ${d}`); } catch (e) { console.warn('deposits', e); }
     try { const k = await claimsTick(env); if (k) console.log(`claims: ${k}`); } catch (e) { console.warn('claims', e); }

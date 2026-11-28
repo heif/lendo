@@ -117,6 +117,14 @@ async function fallback(env: Env, user: User, text: string, rentalId: string | u
   return went.join('+') || 'held';
 }
 
+/* must-reach texts (handoff: someone is waiting): the usual text AND the SMS line AND email, whatever the allowance says */
+export async function reachAll(env: Env, user: User, text: string, rentalId?: string) {
+  if (!user.texts) return;
+  const r = await textUser(env, user, text, 'pickup', rentalId, { emailed: true }) as { ok?: boolean; via?: string } | undefined;
+  if (r && /sms|email/.test(r.via || '')) return; /* textUser already used the second channel */
+  await fallback(env, user, text, rentalId, emailFromText, 'failed');
+}
+
 // Inbound webhook payload shapes seen in Blooio docs differ by version; normalize both.
 export function parseInbound(j: any): { event: string; from: string; text: string; messageId?: string } | null {
   if (!j) return null;
