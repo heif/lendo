@@ -339,6 +339,12 @@ export async function handleText(c: Context<{ Bindings: Env; Variables: Vars }>,
     // no pending request → fall through to relay
   }
 
+  /* a bare greeting ("hi", "hey", "test") is for Lendo, never relayed to the other person in a rental (Scott, 11/28) */
+  if (/^\W*(hi+|hey+|hello+|yo|sup|hiya|howdy|test(ing)?|👋)\W*$/i.test(text)) {
+    const rr = await activeRentalFor(c.env, user.id);
+    await textUser(c.env, user, rr ? `👋 Your rentals: ${c.env.APP_URL}/rentals · text a question here anytime` : `👋 What are you looking for? Text it, like "need a drill" · ${c.env.APP_URL}/`, 'rental');
+    return c.json({ ok: true, hi: true });
+  }
   const r = await activeRentalFor(c.env, user.id);
   if (kw !== 'HERE' && kw !== 'IM HERE' && text.length > 1 && c.env.ANTHROPIC_API_KEY) {
     const ctx = await intentContext(c.env, user, r);

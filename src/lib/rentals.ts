@@ -207,7 +207,11 @@ export async function relay(env: Env, r: Rental, from: User, body: string, via: 
   const res = await textUser(env, to, `${firstName(from.name)}: ${body}\n\nChat: ${env.APP_URL}/r/${r.id}`, 'chat', r.id); /* link back to the chat on Lendo */ /* a person's words: no confirm ask; a reply goes back to them */
   /* emailed = delivered, no notice. Only when neither text nor email reached them; never "they'll see it in Lendo" — nobody checks the web inbox (Scott, 11/28) */
   const v = (res as { via?: string } | undefined)?.via;
-  if (via === 'text' && !res?.ok && v !== 'email' && v !== 'sms') await textUser(env, from, `Couldn't reach ${firstName(to.name)} by text or email right now · ${env.APP_URL}/r/${r.id}`, 'rental', r.id);
+  /* tell the sender once a day per rental, not after every message (Scott, 11/28: naggy) */
+  if (via === 'text' && !res?.ok && v !== 'email' && v !== 'sms') {
+    const told = await env.DB.prepare(`SELECT 1 FROM events WHERE kind = 'relay.unreached' AND rental_id = ? AND user_id = ? AND at > ? LIMIT 1`).bind(r.id, from.id, now() - 86400e3).first().catch(() => null);
+    if (!told) { await logEvent(env.DB, 'relay.unreached', { user: from.id, rental: r.id }); await textUser(env, from, `${firstName(to.name)} isn't reachable by text or email right now · your messages are saved in the chat ${env.APP_URL}/r/${r.id}`, 'rental', r.id); }
+  }
   if (from.id === r.owner_id && r.status === 'confirmed') await payoutAsk(env, r).catch(e => logErr(env.DB, 'payout ask', e, { rental: r.id })); /* owner answered the pickup-time ask: after their message goes through */
 }
 
