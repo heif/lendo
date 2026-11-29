@@ -183,8 +183,8 @@ rentals.get('/r/:id', requireUser, async (c) => {
           const at = (t?: number | null) => t ? <em class="rts">{fmtStamp(t)}</em> : null;
           const T = [r.held_at || r.created_at, ev['rental.confirmed'], r.promise_at, ev['rental.picked_up'], r.returned_at || ev['rental.returned']];
           const S: [string, any[]][] = [
-            [isOwner ? `${nm} asked` : 'You asked', stage === 0 ? [isOwner ? `you’d earn ${earn} after ${c.env.FEE_PCT}% fee` : `${tot} held (not a charge)`] : []],
-            [stage === 0 ? (isOwner ? 'Say YES or NO' : `Waiting for ${nm}’s YES`) : (isOwner ? 'You said YES' : `${nm} said YES`), stage >= 1 ? [isOwner ? `you earn ${earn}` : `${tot} paid` + (comboN > 1 ? ` · one charge for ${comboN} items` : '')] : isOwner ? [] : ['charged only if YES']],
+            [isOwner ? `${nm} asked` : 'You asked', stage === 0 ? [isOwner ? `you’d earn ${earn} after ${c.env.FEE_PCT}% fee` : `${tot} held on your card (not a charge)`] : []],
+            [stage === 0 ? (isOwner ? 'Say YES or NO' : `Waiting for ${nm}’s YES`) : (isOwner ? 'You said YES' : `${nm} said YES`), stage >= 1 ? [isOwner ? `you earn ${earn}` : `you paid ${tot}` + (comboN > 1 ? ` · one charge for ${comboN} items` : '')] : isOwner ? [] : ['charged only if YES']],
             [signed ? (isOwner ? `${nm} signed Lendo Promise` : 'You signed Lendo Promise') : isOwner ? `${nm}’s Lendo Promise` : `Sign Lendo Promise to ${nm}`,
               signed ? [] : promNow ? (isOwner ? ['not signed yet · reminder texted'] : []) : stage === 0 ? ['before pickup'] : []],
             [stage > 2 || r.status === 'picked_up' ? 'Picked up' : 'Pickup ' + dayWord(r.start_day, it.lng) + timeWord(r.pickup_time), stage === 1 && !promNow ? [conf, spot, chg, how, pickNote, cal] : stage === 1 ? [conf, pickNote, cal] : [pickNote]],
