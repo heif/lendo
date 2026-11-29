@@ -121,7 +121,7 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
   var stk = [], si = 0, stkQ = [], stkBusy = false;
   function stkLabel(x) { var b = (x.brand || '').trim(); if (x.custom) return x.idea && x.idea !== 'Home' && b.toLowerCase().indexOf(x.idea.toLowerCase()) < 0 ? b + ' ' + x.idea.toLowerCase() : b; if (!b) return x.name; return b.toLowerCase().indexOf(x.name.toLowerCase()) > -1 ? b : b + ' ' + x.name.toLowerCase(); }
   function stkStart() {
-    if (!CFG.user) { location.href = '/login?next=' + encodeURIComponent('/list?stk=' + picked.join('|')); return; }
+    if (!CFG.user) { try { localStorage.setItem('lendoDraft', JSON.stringify({ t: Date.now(), stk: picked })); } catch (e) {} location.href = '/login?next=' + encodeURIComponent('/list?stk=' + picked.join('|')); return; }
     if (!picked.length) { stk = [{ name: '', custom: true, price: MIN, brand: '', det: '', grade: 'A', imgs: [], k: 0 }]; si = 0; stkQ = []; show('stk'); stkOne(); setTimeout(function () { $('stkBrand').focus(); }, 50); return; }
     stk = picked.map(function (n) { var idea = IDEAS.filter(function (i) { return i[1] === n; })[0];
       if (BASE.indexOf(n) < 0) return { name: n, custom: true, idea: ideaOf(n.replace(/\s+\S+$/, '')) || '', price: idea ? Math.max(MIN, idea[2]) : MIN, ideaPrice: idea && idea[0] !== '📦' ? idea[2] : 0, brand: n, det: '', grade: 'A', imgs: null, k: 0 };
@@ -292,7 +292,7 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     var items = ok.map(function (x) { var im = x.imgs[x.k]; return { name: stkLabel(x), price: x.price, img: im.src, thumb: im.thumb, idea: x.custom ? (x.idea || '') : x.name, brand: (x.brand || '').trim(), details: (x.det || '').trim(), grade: x.grade }; });
     go.disabled = true; go.textContent = 'POSTING…';
     fetch('/api/list-stock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: items, lat: window._gps ? window._gps[0] : undefined, lng: window._gps ? window._gps[1] : undefined }) })
-      .then(function (r) { if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent('/list?stk=' + stk.map(function (x) { return x.name; }).join('|')); return null; } return r.json(); })
+      .then(function (r) { if (r.status === 401) { try { localStorage.setItem('lendoDraft', JSON.stringify({ t: Date.now(), stk: stk.map(function (x) { return x.name; }) })); } catch (e) {} location.href = '/login?next=' + encodeURIComponent('/list?stk=' + stk.map(function (x) { return x.name; }).join('|')); return null; } return r.json(); })
       .then(function (j) { if (!j) return; var L = (j.listed || []).slice().sort(function (a, b) { return a.i - b.i; });
         if (!L.length) { go.textContent = 'TRY AGAIN'; go.disabled = false; return; }
         if (sn.length) { if (window.toast) window.toast(L.length + ' posted · now snap the rest'); stkToCam(sn); return; }
@@ -300,7 +300,7 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
       .catch(function () { go.textContent = 'TRY AGAIN'; go.disabled = false; });
   });
   /* back from login with picks → straight into the no-photo path */
-  (function () { try { var q = new URLSearchParams(location.search).get('stk'); if (!q || !CFG.stock || !CFG.user) return; q.split('|').forEach(function (n) { n = n.trim(); if (!n) return; if (!IDEAS.some(function (i) { return i[1] === n; })) IDEAS.unshift(['📦', n, 12]); if (picked.indexOf(n) < 0) picked.push(n); }); renderIdeas(); if (picked.length) setTimeout(stkStart, 0); } catch (e) {} })();
+  (function () { try { var q = new URLSearchParams(location.search).get('stk'); if (!CFG.stock || !CFG.user) return; if (!q) { var d = JSON.parse(localStorage.getItem('lendoDraft') || 'null'); if (d && Date.now() - d.t < 7200e3 && d.stk && d.stk.length) q = d.stk.join('|'); } try { localStorage.removeItem('lendoDraft'); } catch (e) {} if (!q) return; q.split('|').forEach(function (n) { n = n.trim(); if (!n) return; if (!IDEAS.some(function (i) { return i[1] === n; })) IDEAS.unshift(['📦', n, 12]); if (picked.indexOf(n) < 0) picked.push(n); }); renderIdeas(); if (picked.length) setTimeout(stkStart, 0); } catch (e) {} })();
   // ---- ask your AI (their AI reads their email receipts; Lendo only gets the pasted list)
   var aiFound = null;
   function aiCopy() { var t = $('aiPrompt').textContent; try { navigator.clipboard.writeText(t); } catch (e) {} return t; }

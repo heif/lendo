@@ -5,9 +5,11 @@
   [].forEach.call(document.querySelectorAll('.homebox'), function (box) {
     if (box.dataset.on) return; box.dataset.on = 1;
     var D = box.dataset, tok = D.token, esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    /* Use my location first and big (Scott, 11/29: a new user typed an address and never saw the button under the keyboard) */
     box.innerHTML = '<div class="hm-res" hidden></div>'
-      + '<div class="hm-in"><input class="hm-q" placeholder="Address, cross streets or ZIP" autocomplete="off" enterkeyhint="done" maxlength="160"><div class="hm-sug" hidden></div></div>'
       + '<button type="button" class="hm-gps">📍 Use my location</button>'
+      + '<div class="hm-or">or type it</div>'
+      + '<div class="hm-in"><input class="hm-q" placeholder="Address, cross streets or ZIP" autocomplete="off" enterkeyhint="done" maxlength="160"><div class="hm-sug" hidden></div></div>'
       + '<p class="hm-note">An address stays private · others see only cross streets and neighborhood</p>'
       + '<div class="hm-fix" hidden><input class="hm-x" placeholder="W 22nd St & 9th Ave" maxlength="80" autocomplete="off"><button type="button" class="hm-xgo">OK</button></div>';
     var q = box.querySelector('.hm-q'), sug = box.querySelector('.hm-sug'), res = box.querySelector('.hm-res'), gps = box.querySelector('.hm-gps'), fix = box.querySelector('.hm-fix'), x = box.querySelector('.hm-x'), last = '';
