@@ -525,6 +525,8 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     if (window.lendoHand) lendoHand(shots.length >= 2 && shots.length <= 5 ? shots.length : 'nod');
     $('again').lastChild.textContent = 'List more stuff';
     $('dnSub').textContent = shots.length === 1 ? 'Live on the map — neighbors can rent it now' : 'Live on the map — neighbors can rent them now';
+    /* came straight here from login (Scott, 11/29): the item first, then name and the rest */
+    if (CFG.user && (!CFG.user.name || !CFG.user.email) && !$('dnNext')) { var nb = document.createElement('a'); nb.id = 'dnNext'; nb.className = 'btn pri full'; nb.style.margin = '14px 0 4px'; nb.href = '/welcome?next=' + encodeURIComponent(L0 ? (L0.url || '/i/' + L0.id) : '/me'); nb.textContent = 'NEXT · YOUR NAME'; $('dnSub').insertAdjacentElement('afterend', nb); }
 
     var L = (j && j.listed) || [], one = shots.length === 1 && L[0], minP = Math.min.apply(null, shots.map(function (s) { return s.price; }));
     var text = one ? 'Renting out my ' + shots[0].name.trim().toLowerCase() + ' — $' + shots[0].price + '/day' + (CFG.hood ? ', pickup in ' + CFG.hood : '') : 'Renting out ' + shots.length + ' things' + (CFG.hood ? ' in ' + CFG.hood : '') + ', from $' + minP + '/day', url = one ? (L[0].url || location.origin + '/i/' + L[0].id) : CFG.shareUrl, full = text + ' ' + url, enc = encodeURIComponent(full);

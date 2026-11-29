@@ -19,6 +19,8 @@ export const auth = new Hono<{ Bindings: Env; Variables: Vars }>();
 export const LOGIN_TEXT = 'OK, log me in';
 const num10 = (env: Env) => (env.LENDO_NUMBER || '').replace(/\D/g, '').slice(-10);
 const safeNext = (n: string | undefined) => (n && n.startsWith('/') && !n.startsWith('//') ? n : '/');
+/* after login: straight back to what they were doing when it was listing (Scott, 11/29: they need to see Lendo kept their item); name, email etc. come after it's posted */
+const afterLogin = (u: { name?: string | null; email?: string | null }, nx: string) => nx.startsWith('/list') || (u.name && u.email) ? nx : '/welcome?next=' + encodeURIComponent(nx);
 
 auth.get('/login', async (c) => {
   const u = c.get('user');
@@ -94,8 +96,7 @@ auth.post('/login/verify', async (c) => {
       </form>
       <form method="post" action="/login" style="padding:0 16px"><input type="hidden" name="phone" value={phone} /><input type="hidden" name="next" value={next} />{f.sms_ok ? <input type="hidden" name="sms_ok" value="1" /> : null}<button class="btn full" type="submit">Text me a new code</button></form>
     </Layout>, 400);
-  if (!u.name) return c.redirect('/welcome?next=' + encodeURIComponent(next));
-  return c.redirect(next);
+  return c.redirect(next.startsWith('/list') || u.name ? next : '/welcome?next=' + encodeURIComponent(next));
 });
 
 auth.get('/welcome', async (c) => {
@@ -217,7 +218,7 @@ auth.get('/api/auth/pair', async (c) => {
   const r = await claimPair(c);
   if (!r) return c.json({ ok: false });
   const nx = r.next === '/' ? '/?hi=1' : r.next;
-  return c.json({ ok: true, go: !r.user.name || !r.user.email ? '/welcome?next=' + encodeURIComponent(nx) : nx });
+  return c.json({ ok: true, go: afterLogin(r.user, nx) });
 });
 /* iMessage, Slack etc. fetch a link to draw its preview card: a plain GET must not use up the one-time link (Scott, 11/28: tapping it didn't log in).
    GET = a tiny page that posts back by script (previewers don't run scripts); the POST logs in */
@@ -230,7 +231,7 @@ auth.post('/in/:t', async (c) => {
   if (!u) return c.redirect('/login');
   const nx = safeNext((u as any)._next) === '/' ? '/?hi=1' : safeNext((u as any)._next);
   /* people who joined by texting in never saw the welcome questions (name, email): ask now, then carry on */
-  return c.redirect(!u.name || !u.email ? '/welcome?next=' + encodeURIComponent(nx) : nx);
+  return c.redirect(afterLogin(u, nx));
 });
 
 // tap → iPhone/Android "Create contact" sheet for the Lendo number
