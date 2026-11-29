@@ -1272,3 +1272,11 @@ body:has(.rentbar) .promo.pu{display:none!important}
 .ac2 .ac-big:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
 .ac2 .ac-qr{background:#fff;border:2.5px solid var(--ink);border-radius:16px;padding:10px;margin-top:10px}
 .ac2 .ac-big big{display:block!important}.ac2 .ac-big big svg{display:inline-block;vertical-align:-3px;margin-right:6px}
+/* No results + item emoji; bell as tall as both lines (Scott, 11/29) */
+.ac2 .ac-h{display:flex;align-items:center;gap:10px}
+.ac2 .ac-emo{flex:none;width:44px;height:44px;border-radius:50%;background:#fff;border:2.5px solid var(--ink);display:grid;place-items:center;font-size:24px;line-height:1;text-shadow:none}
+.ac2 .ac-big,.ac2 .ac-big.on{flex-direction:row!important;justify-content:center;gap:12px;padding:10px 22px!important}
+.ac2 .ac-bell{flex:none;display:grid;place-items:center;font-size:40px;font-weight:900;line-height:1}
+.ac2 .ac-bell svg{width:44px;height:44px;display:block;margin:0!important;vertical-align:0}
+.ac2 .ac-big big{text-align:left!important;font-size:21px;line-height:1.15}
+.ac2 .ac-big big small{display:block;margin-top:3px;font-size:14px;font-weight:800;background:none;padding:0;opacity:.8}

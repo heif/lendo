@@ -22,6 +22,8 @@ const TABLE: [RegExp, string][] = [
   [/\bcrutches|wheelchair|walker|boot\b/i, '🩼'], [/\bmassage|theragun\b/i, '💆'], [/\bweights?|dumbbell|kettlebell|bench\b/i, '🏋️'], [/\byoga|mat\b/i, '🧘'], [/\btreadmill|peloton|rower\b/i, '🏃'],
   [/\bcostume|wig|halloween\b/i, '🎭'], [/\bballoon|party|piñata\b/i, '🎉'], [/\bchristmas|tree|lights\b/i, '🎄'], [/\bmenorah\b/i, '🕎'], [/\bfolding ?table|tablecloth|chafing\b/i, '🍽️'],
 ];
+/* same table for the browser (map.js: the item's emoji beside "No results") */
+export const EMOJI_JSON: [string, string, string][] = TABLE.map(([re, e]) => [re.source, re.flags, e]);
 export function emojiFor(name: string, description?: string | null): string {
   const text = `${name} ${description || ''}`;
   for (const [re, e] of TABLE) if (re.test(name)) return e;

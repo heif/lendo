@@ -1,3 +1,4 @@
+import { EMOJI_JSON } from '../lib/emoji';
 import { shortOf } from '../lib/shortname';
 import { pickStrip, tickerOn, cityAt } from '../lib/strips';
 import { holdFor } from '../lib/value';
@@ -63,7 +64,7 @@ export const homePage = async (c: Ctx, opt: { center?: number[]; zoom?: number; 
   const away = !u && !isNaN(vLat) && !inLive;
   const mapbox = !!c.env.MAPBOX_PUBLIC_TOKEN;
   const [strip, showTicker] = await Promise.all([pickStrip(c.env, u, { city: cityAt(center[0], center[1]), ua: c.req.header('user-agent') || '', cookie: c.req.header('cookie') || '' }), tickerOn(c.env)]);
-  const cfg = JSON.stringify({ user: !!u, num: (c.env.LENDO_NUMBER || '').replace(/\D/g, '').slice(-10), ipLoc: !isNaN(vLat) && !isNaN(vLng) ? [vLng, vLat] : null, away, visitorCity: away ? (cf.city || '') : '', wantedPromo: c.env.WANTED_PROMO === 'true', token: c.env.MAPBOX_PUBLIC_TOKEN || '', style: c.env.MAPBOX_STYLE_URL || 'mapbox://styles/mapbox/light-v11', center, zoom: opt.zoom || (() => { const z = parseFloat(c.req.query('z') || ''); return z >= 3 && z <= 18 ? z : 14.5; })(), q: opt.q || "", pinned: !!opt.center, hasHome: !!(u?.lat) || cq.length === 2 && cq.every(n => !isNaN(n)) });
+  const cfg = JSON.stringify({ emo: EMOJI_JSON, user: !!u, num: (c.env.LENDO_NUMBER || '').replace(/\D/g, '').slice(-10), ipLoc: !isNaN(vLat) && !isNaN(vLng) ? [vLng, vLat] : null, away, visitorCity: away ? (cf.city || '') : '', wantedPromo: c.env.WANTED_PROMO === 'true', token: c.env.MAPBOX_PUBLIC_TOKEN || '', style: c.env.MAPBOX_STYLE_URL || 'mapbox://styles/mapbox/light-v11', center, zoom: opt.zoom || (() => { const z = parseFloat(c.req.query('z') || ''); return z >= 3 && z <= 18 ? z : 14.5; })(), q: opt.q || "", pinned: !!opt.center, hasHome: !!(u?.lat) || cq.length === 2 && cq.every(n => !isNaN(n)) });
   return c.html(
     <Layout title={u?.hood || 'Near you'} user={u} back={null} badge={badge} htmlClass="mappage"
       top={<>{strip ? (strip.style === 'ticker'
