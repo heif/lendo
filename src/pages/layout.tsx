@@ -71,7 +71,7 @@ export const Layout: FC<LayoutProps> = (p) => {
                     <a href="/profile/edit">Profile</a>
                     {u.has_rentals !== false ? <a href="/rentals">Your rentals{u.unread ? <span class="badge-n" style="margin-left:6px">{u.unread}</span> : null}</a> : null}
                     <a href="/saved">Saved</a>
-                    <a href="/how-it-works">How it works</a>
+                    <a href="/how">How it works</a>
                     {u.admin ? <a href="/admin">Admin</a> : null}
                     <a href="/logout" style="color:#8A857B;font-weight:600">Log out</a>
                     <div class="acct-legal"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></div>
@@ -79,7 +79,7 @@ export const Layout: FC<LayoutProps> = (p) => {
                 ) : (
                   <>
                     <a href="/login">Log in</a>
-                    <a href="/how-it-works">How it works</a>
+                    <a href="/how">How it works</a>
                     <a href="/privacy">Privacy</a>
                     <a href="/terms">Terms</a>
                     <a class="list" href="/list">Rent out your stuff</a>
