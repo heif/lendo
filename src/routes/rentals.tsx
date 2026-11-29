@@ -139,6 +139,8 @@ rentals.get('/r/:id', requireUser, async (c) => {
   const extOk = live && !isOwner && !ox ? await extendableDays(c.env, r) : [];
   const paused = await textsPaused(c.env, u);
   const chats = await chatList(c.env.DB, u.id);
+  const ev: Record<string, number> = Object.fromEntries((await c.env.DB.prepare(`SELECT kind, MIN(at) at FROM events WHERE rental_id = ? AND kind IN ('rental.confirmed','rental.picked_up','rental.returned') GROUP BY kind`).bind(r.id).all<{ kind: string; at: number }>().catch(() => ({ results: [] as { kind: string; at: number }[] }))).results.map(x => [x.kind, x.at]));
+  const fmtStamp = (t: number) => new Date(t).toLocaleString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }).replace(',', '').replace(',', '');
   const extCells = live && !isOwner && !ox ? Array.from({ length: Math.min(EXT_MAX_DAYS, Math.max(7, extOk.length + 1)) }, (_, i) => addDays(r.end_day, i + 1)) : [];
   /* "Add another from Scott · same days" (Scott, 11/25): his other items free those days; each is its own ordinary request ($5 min each) */
   const comboN = r.combo_pi ? ((await c.env.DB.prepare('SELECT COUNT(*) n FROM rentals WHERE combo_pi = ?').bind(r.combo_pi).first<{ n: number }>())?.n || 0) : 0; /* paid inside one charge for N items */
@@ -174,12 +176,17 @@ rentals.get('/r/:id', requireUser, async (c) => {
             : isOwner ? (r.time_ask ? `${nm} requests ${fmtHM(r.time_ask)} · text YES or NO` : r.time_ok_at ? `✓ ${nm} confirmed the time` : `waiting for ${nm} to confirm the time`)
             : r.time_ok_at ? '✓ you confirmed the time' : r.time_ask ? `you asked for ${fmtHM(r.time_ask)} · waiting for ${nm}` : <button type="submit" form="timeOkForm" class="btn sm pri" style="margin:4px 0">Confirm {fmtHM(r.pickup_time)}</button>;
           const cal = stage === 1 && r.pickup_time ? <a href={`/r/${r.id}/cal.ics`} style="color:inherit">Add to calendar</a> : null;
-          const sep = (xs: any[]) => xs.filter(Boolean).flatMap((x, k) => k ? [' · ', x] : [x]);
+          /* details: short neighbors share a line with " · ", longer ones get their own line (Scott, 11/29) */
+          const sep = (xs: any[]) => { const ys = xs.filter(Boolean), len = (x: any) => typeof x === 'string' ? x.length : 12; let run = 0;
+            return ys.flatMap((x, k) => { if (!k) { run = len(x); return [x]; } if (run + len(x) <= 34) { run += 3 + len(x); return [' · ', x]; } run = len(x); return [<br />, x]; }); };
+          /* every done step carries when it happened (events log; columns where they exist) */
+          const at = (t?: number | null) => t ? <em class="rts">{fmtStamp(t)}</em> : null;
+          const T = [r.held_at || r.created_at, ev['rental.confirmed'], r.promise_at, ev['rental.picked_up'], r.returned_at || ev['rental.returned']];
           const S: [string, any[]][] = [
             [isOwner ? `${nm} asked` : 'You asked', stage === 0 ? [isOwner ? `you’d earn ${earn} after ${c.env.FEE_PCT}% fee` : `${tot} held (not a charge)`] : []],
             [stage === 0 ? (isOwner ? 'Say YES or NO' : `Waiting for ${nm}’s YES`) : (isOwner ? 'You said YES' : `${nm} said YES`), stage >= 1 ? [isOwner ? `you earn ${earn}` : `${tot} paid` + (comboN > 1 ? ` · one charge for ${comboN} items` : '')] : isOwner ? [] : ['charged only if YES']],
             [signed ? (isOwner ? `${nm} signed Lendo Promise` : 'You signed Lendo Promise') : isOwner ? `${nm}’s Lendo Promise` : `Sign Lendo Promise to ${nm}`,
-              signed ? [<u onclick="document.getElementById('promView').showModal()">View</u>] : promNow ? (isOwner ? ['not signed yet · reminder texted'] : []) : stage === 0 ? ['before pickup'] : []],
+              signed ? [] : promNow ? (isOwner ? ['not signed yet · reminder texted'] : []) : stage === 0 ? ['before pickup'] : []],
             [stage > 2 || r.status === 'picked_up' ? 'Picked up' : 'Pickup ' + dayWord(r.start_day, it.lng) + timeWord(r.pickup_time), stage === 1 && !promNow ? [conf, spot, chg, how, pickNote, cal] : stage === 1 ? [conf, pickNote, cal] : [pickNote]],
             [stage === 3 ? 'Returned' : 'Return ' + dayWord(backDay(r.end_day), it.lng) + timeWord(r.return_time || r.pickup_time), stage === 2 ? [spot, chg, how, retNote] : [retNote]],
           ];
@@ -189,8 +196,8 @@ rentals.get('/r/:id', requireUser, async (c) => {
           const pic = it.avatar_key ? '/p/' + it.avatar_key : photos[0] ? '/c/' + photos[0].r2_key + '?s=200' : '';
           return <>
             <a class="rhd2" href={'/i/' + it.id}>{pic ? <img class="cut" data-trim="1" src={pic} alt="" /> : <span class="rhd-ph"></span>}
-              <div style="min-width:0"><b>{head}</b><span>{it.name} · {isOwner ? '' : 'from '}<u onclick={`event.preventDefault();location.href='${(other as any).handle ? '/' + (other as any).handle : '/u/' + other.id}'`}>{shortName(other.name)}</u> · {fmtRange(r.start_day, r.end_day)}</span></div></a>
-            {hi ? <i hidden data-lh="five"></i> : c.req.query('paid') && r.status === 'held' ? <i hidden data-lh="fist"></i> : null}<ol class="rlist">{S.map(([t, d], i) => { const dd = sep(d); return <li class={i < now || (i === 2 && signed) ? 'done' : i === now ? 'now' : ''}><i></i><div><b>{t}</b>{dd.length ? <span>{dd}</span> : null}{i === 2 && promNow && !isOwner ? <button type="button" class="rsign" onclick="document.getElementById('promSign').showModal()">✍️ Sign</button> : null}</div></li>; })}</ol>
+              <div style="min-width:0"><b>{head}</b><span>{(() => { const who = <u onclick={`event.preventDefault();location.href='${(other as any).handle ? '/' + (other as any).handle : '/u/' + other.id}'`}>{isOwner ? shortName(other.name) : nm}</u>; return isOwner ? <>Your {it.name} · {who}</> : <>{who}’s {it.name}</>; })()}</span></div></a>
+            {hi ? <i hidden data-lh="five"></i> : c.req.query('paid') && r.status === 'held' ? <i hidden data-lh="fist"></i> : null}<ol class="rlist">{S.map(([t, d], i) => { const dd = sep(d); return <li class={i < now || (i === 2 && signed) ? 'done' : i === now ? 'now' : ''}><i></i><div><b>{t}</b>{i === 2 && signed ? <u class="rview" onclick="document.getElementById('promView').showModal()">View</u> : null}{i < now || (i === 2 && signed) ? at(T[i]) : null}{dd.length ? <span>{dd}</span> : null}{i === 2 && promNow && !isOwner ? <button type="button" class="rsign" onclick="document.getElementById('promSign').showModal()">✍️ Sign</button> : null}</div></li>; })}</ol>
             {more.length ? <div class="radd"><p class="radd-h">Add another from {nm} · same days</p><div class="radd-l">{more.map(x => <a href={`/i/${x.id}?start=${r.start_day}&end=${backDay(r.end_day)}&same=1`}>{x.img ? <img class="cut" data-trim="1" src={x.img} alt="" loading="lazy" /> : <span />}<b>{x.name}</b><small>{money(x.price_cents)}/day</small></a>)}</div></div> : null}
             {cancel ? <div class="rfoot">{paused ? <a class="rpaused sms-only" href={smsHref(c.env, 'OK')}>📵 Your texts from Lendo are paused · <u>text OK</u></a> : <span></span>}{cancel}</div> : null}
           </>; })() : null}
