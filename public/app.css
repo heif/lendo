@@ -1248,3 +1248,16 @@ body:has(.rentbar) .promo.pu{display:none!important}
 .days button.cur{cursor:default;opacity:1}
 .days button.cur b{margin-top:-2px}
 .days button.cur i{color:#fff;font-size:8.5px;bottom:3px;text-transform:none}
+/* rental page, tighter + message box always on screen (Scott, 11/29) */
+.rpage{gap:6px}
+.rpage .card{padding:10px 12px;margin:0}
+.rcard{padding-top:8px!important;padding-bottom:10px!important}
+.rcard .rlist{margin-top:6px}
+.rcard+.msgs,.rcard~.msgs{margin-top:10px}
+.rpage .msgs{gap:6px}
+.rpage .msg .meta{margin:3px 8px 0}
+.rpage .msg.sys .bub{padding:6px 12px;font-size:14.5px}
+.rpage .msg .bub{padding:9px 14px}
+@media (hover:hover) and (pointer:fine) and (min-width:760px){
+  .rdock{position:sticky;bottom:0;z-index:20;margin:8px 0 0;padding:8px 0 16px;background:var(--cream)}
+}

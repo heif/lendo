@@ -332,7 +332,7 @@ f.addEventListener('change',ok);f.addEventListener('submit',function(){document.
             <button type="submit" style="width:100%;background:none;border:0;color:var(--mute);text-decoration:underline;font:inherit;font-size:13px">{r.status === 'held' ? 'Cancel request · nothing charged' : `Cancel · ${money(Math.round(r.total_cents / 2))} back (half)`}</button>
           </form>
         ) : null}
-        {r.pickup_photo_key ? <div class="row"><img src={'/p/' + r.pickup_photo_key} alt="pickup" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:1.5px solid var(--ink)" /><span class="hint">pickup photo · {r.return_photo_key ? 'return photo ✓' : 'until it comes back'}</span>{r.return_photo_key ? <img src={'/p/' + r.return_photo_key} alt="return" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:1.5px solid var(--ink)" /> : null}</div> : null}
+        {r.pickup_photo_key ? <div class="row"><img src={'/p/' + r.pickup_photo_key} alt="pickup" style="width:52px;height:52px;object-fit:cover;border-radius:10px;border:1.5px solid var(--ink)" /><span class="hint">pickup photo · {r.return_photo_key ? 'return photo ✓' : 'until it comes back'}</span>{r.return_photo_key ? <img src={'/p/' + r.return_photo_key} alt="return" style="width:52px;height:52px;object-fit:cover;border-radius:10px;border:1.5px solid var(--ink)" /> : null}</div> : null}
 
         {/* rating */}
         {(r.status === 'returned' || r.status === 'closed') && !myRating ? (
