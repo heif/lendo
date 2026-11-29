@@ -535,14 +535,13 @@
     return (more ? 'another ' : (/^[aeiou]/.test(w) ? 'an ' : 'a ')) + w;
   }
   function alertBare(raw) { var w = alertNoun(raw, false).replace(/^(an?|another) /, ''); return w === 'one' ? 'it' : w; }
-  /* option 1 (Scott, 11/29): white card, headline, one line, big orange two-line button "Alert me! / ladder near me" */
+  /* option D (Scott, 11/29): no card, headline on the map, big orange two-line button "Alert me! / ladder near me" */
   function alertBody(on) {
     var bell = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg>';
     var nn = esc(alertBare(q.value));
     return (qNote ? '<div class="ac-h">' + qNote + '</div>' : '') +
       (on ? '<button type="button" class="ac-big ac-pill on" role="switch" aria-checked="true"><big>✓ Alerting you</big><small>' + nn + ' near me · tap to turn off</small></button>'
-          : '<button type="button" class="ac-big ac-pill" role="switch" aria-checked="false"><big>' + bell + ' Alert me!</big><small>' + nn + ' near me</small></button>') +
-      '<p class="ac-s">' + (on ? 'You get 1 text when one’s listed' : '1 text when one’s listed · off anytime') + '</p>';
+          : '<button type="button" class="ac-big ac-pill" role="switch" aria-checked="false"><big>' + bell + ' Alert me!</big><small>' + nn + ' near me</small></button>') ;
   }
   function alertCard(on, cb, guest) {
     var chip = $('alertChip'); chip.classList.add('ac2');

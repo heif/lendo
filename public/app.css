@@ -1262,13 +1262,12 @@ body:has(.rentbar) .promo.pu{display:none!important}
   .rdock{position:sticky;bottom:0;z-index:20;margin:8px 0 0;padding:8px 0 16px;background:var(--cream)}
 }
 
-/* search alert card, option 1 (Scott, 11/29): white card, bold headline, big orange "Alert me! / ladder near me" */
-.alertchip.ac2{background:#fff!important;border:2.5px solid var(--ink)!important;border-radius:20px!important;box-shadow:0 4px 0 var(--ink)!important;padding:14px!important;width:calc(100% - 24px);max-width:420px!important;min-width:0!important}
-.ac2 .ac-h{font-size:21px;font-weight:900;letter-spacing:-.3px;line-height:1.15;margin:0 0 12px;text-align:center}
-.ac2 .ac-s{margin:12px 0 0;text-align:center;font-size:14px;font-weight:800;color:var(--ink)}
-.ac2 .ac-big,.ac2 .ac-big.on{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;height:84px;padding:0!important;border-radius:999px!important;background:var(--orange)!important;color:#fff!important;border:3px solid var(--ink)!important;box-shadow:0 5px 0 var(--ink);font-family:inherit;text-decoration:none!important;cursor:pointer;line-height:1}
-.ac2 .ac-big big{display:flex;align-items:center;gap:8px;font-size:27px;font-weight:900;letter-spacing:-.3px}
-.ac2 .ac-big small{font-size:15px;font-weight:900;background:#fff;color:var(--ink);border-radius:999px;padding:3px 12px}
-.ac2 .ac-big.on small{background:var(--cream)}
+/* search alert card, option D (Scott, 11/29): no card, headline on the map, big orange two-line button "Alert me! / ladder near me" */
+.alertchip.ac2{background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:0!important;width:calc(100% - 24px);max-width:420px!important;min-width:0!important}
+.ac2 .ac-h{font-size:21px;font-weight:900;letter-spacing:-.3px;line-height:1.15;margin:2px 2px 10px;text-shadow:0 0 6px var(--cream),0 0 12px var(--cream),0 0 18px var(--cream)}
+.ac2 .ac-big,.ac2 .ac-big.on{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:100%;height:76px;padding:0!important;border-radius:999px!important;background:var(--orange)!important;color:#fff!important;border:2.5px solid var(--ink)!important;box-shadow:0 4px 0 var(--ink);font-family:inherit;text-decoration:none!important;cursor:pointer;line-height:1}
+.ac2 .ac-big big{display:flex;align-items:center;gap:8px;font-size:26px;font-weight:900;letter-spacing:-.3px}
+.ac2 .ac-big small{font-size:15px;font-weight:800;opacity:.92}
 .ac2 .ac-big.on{background:#fff!important;color:var(--ink)!important}
 .ac2 .ac-big:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+.ac2 .ac-qr{background:#fff;border:2.5px solid var(--ink);border-radius:16px;padding:10px;margin-top:10px}
