@@ -1280,3 +1280,5 @@ body:has(.rentbar) .promo.pu{display:none!important}
 .ac2 .ac-bell svg{width:44px;height:44px;display:block;margin:0!important;vertical-align:0}
 .ac2 .ac-big big{text-align:left!important;font-size:21px;line-height:1.15}
 .ac2 .ac-big big small{display:block;margin-top:3px;font-size:14px;font-weight:800;background:none;padding:0;opacity:.8}
+.ac2 .ac-long{display:block;font-size:17.5px;line-height:1.2}
+.ac2 .ac-big:has(.ac-long){gap:10px;padding:10px 18px!important}.ac2 .ac-big:has(.ac-long) .ac-bell svg{width:38px;height:38px}

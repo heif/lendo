@@ -540,7 +540,7 @@
     var bell = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg>';
     var aw = esc(alertNoun(q.value, false)), av = '<span style="white-space:nowrap">is available</span>';
     /* short item: "Alert me when / a ladder is available"; long item: "Alert me when a circular saw / is available" */
-    var two = function (lead) { return aw.length <= 10 ? lead + '<br>' + aw + ' ' + av : lead + ' ' + aw + '<br>' + av; };
+    var two = function (lead) { return aw.length <= 10 ? lead + '<br>' + aw + ' ' + av : '<span class="ac-long">' + lead + ' ' + aw + '<br>' + av + '</span>'; };
     var emo = '📦'; try { var qs = q.value || ''; (CFG.emo || []).some(function (x) { if (new RegExp(x[0], x[1]).test(qs)) { emo = x[2]; return true; } }); } catch (e) {}
     /* balanced 2 lines (Scott, 11/29): never a lonely "available"; bell spans both lines */
     return (qNote ? '<div class="ac-h"><span class="ac-emo">' + emo + '</span>' + qNote + '</div>' : '') +
