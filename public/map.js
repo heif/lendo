@@ -385,7 +385,7 @@
       if (q.value.trim() !== qq) return; var it = j.listings && j.listings[0];
       var km = it && it.lat != null ? Math.hypot(it.lat - c.lat, (it.lng - c.lng) * Math.cos(c.lat * Math.PI / 180)) * 111 : 1e9;
       if (km < 40) { map.easeTo({ center: [it.lng, it.lat], zoom: Math.max(Math.min(map.getZoom(), 15), 13.5), duration: 900 }); toast('Nearest ' + qq.toLowerCase() + ' · ' + (km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(1) + ' km') + ' away'); }
-      else { qNote = 'No results'; alertChip(true); }
+      else { qNote = 'No results'; qOld = 'No ' + esc(qq.toLowerCase()) + ' for rent nearby yet'; alertChip(true); }
     }).catch(function () {});
   }
   // empty first view → center on the closest live item so the map never opens blank
@@ -524,7 +524,7 @@
 
   q.addEventListener('input', function () { clearTimeout(t); t = setTimeout(load, 300); });
   // saved-search alert: on automatically after a search settles; visible Turn off
-  var alertT, alertQ = '', alertId = null, qNote = '';
+  var alertT, alertQ = '', alertId = null, qNote = '', qOld = '';
   // Search alert card under the search box: optional "No ladder for rent nearby yet" headline + a green pill
   // "🔔 Text alert when one's listed [switch]". On automatically (logged in); the whole pill toggles it.
   // "a scooter" / "an easel" / "another scooter" (when there are already results)
@@ -541,14 +541,13 @@
     var aw = esc(alertNoun(q.value, false)), av = '<span style="white-space:nowrap">is available</span>';
     /* short item: "Alert me when / a ladder is available"; long item: "Alert me when a circular saw / is available" */
     var two = function (lead) { return aw.length <= 10 ? lead + '<br>' + aw + ' ' + av : '<span class="ac-long">' + lead + ' ' + aw + '<br>' + av + '</span>'; };
-    var emo = '📦'; try { var qs = q.value || ''; (CFG.emo || []).some(function (x) { if (new RegExp(x[0], x[1]).test(qs)) { emo = x[2]; return true; } }); } catch (e) {}
     /* balanced 2 lines (Scott, 11/29): never a lonely "available"; bell spans both lines */
-    return (qNote ? '<div class="ac-h"><span class="ac-emo">' + emo + '</span>' + qNote + '</div>' : '') +
+    return (qNote ? '<div class="ac-h">' + qNote + '</div>' : '') +
       (on ? '<button type="button" class="ac-big ac-pill on" role="switch" aria-checked="true"><span class="ac-bell">✓</span><big>' + two('Alerting you when') + '<small>tap to turn off</small></big></button>'
           : '<button type="button" class="ac-big ac-pill" role="switch" aria-checked="false"><span class="ac-bell">' + bell + '</span><big>' + two('Alert me when') + '</big></button>') ;
   }
   function alertCard(on, cb, guest) {
-    var chip = $('alertChip'); chip.classList.add('ac2');
+    var chip = $('alertChip'); chip.classList.toggle('ac2', !!guest);
     if (guest) { /* not logged in: nothing is saved yet, so no OFF switch — an orange Turn on that goes through login and comes back ON */
       chip.innerHTML = alertBody(false);
       chip.hidden = false;
@@ -566,7 +565,9 @@
       }; return; }
       chip.querySelector('.ac-pill').onclick = cb; return;
     }
-    chip.innerHTML = alertBody(on);
+    /* logged in (Scott, 11/29): the old simple switch, on by itself after a search */
+    chip.innerHTML = (qOld && qNote ? '<div class="ac-h">' + qOld + '</div>' : '') +
+      '<button type="button" class="ac-pill' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '"><span>' + (on ? '🔔 <b class="ac-on">Text alert ON</b> · you’ll get a text when ' + alertNoun(q.value, !qNote) + ' is listed' : '🔕 Text alert off · tap to get a text when ' + alertNoun(q.value, !qNote) + ' is listed') + '</span><i class="ac-sw"><em>' + (on ? 'ON' : 'OFF') + '</em><b></b></i></button>';
     chip.hidden = false; chip.querySelector('.ac-pill').onclick = cb;
   }
   function alertChip(now) {
@@ -591,7 +592,7 @@
   // always-visible clear (iOS only shows its own while focused): clears the text and the results
   function syncClr() { $('qClr').hidden = !q.value; }
   q.addEventListener('input', syncClr);
-  function clearSearch(reload) { var had = !!q.value; q.value = ''; syncClr(); $('toggle').hidden = false; $('alertChip').hidden = true; alertQ = ''; qNote = ''; clearTimeout(alertT); if (had && reload !== false) { load(); if (listMode) loadCityList(); } }
+  function clearSearch(reload) { var had = !!q.value; q.value = ''; syncClr(); $('toggle').hidden = false; $('alertChip').hidden = true; alertQ = ''; qNote = ''; qOld = ''; clearTimeout(alertT); if (had && reload !== false) { load(); if (listMode) loadCityList(); } }
   $('qClr').addEventListener('click', function () { clearSearch(); q.blur(); });
   // switching city/hood or coming back to the page starts a fresh search
   window.addEventListener('pageshow', function (e) { if (e.persisted && q.value && !new URLSearchParams(location.search).get('q')) clearSearch(); });

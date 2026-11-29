@@ -1282,3 +1282,6 @@ body:has(.rentbar) .promo.pu{display:none!important}
 .ac2 .ac-big big small{display:block;margin-top:3px;font-size:14px;font-weight:800;background:none;padding:0;opacity:.8}
 .ac2 .ac-long{display:block;font-size:17.5px;line-height:1.2}
 .ac2 .ac-big:has(.ac-long){gap:10px;padding:10px 18px!important}.ac2 .ac-big:has(.ac-long) .ac-bell svg{width:38px;height:38px}
+/* guest alert button hugs its bell + text (Scott, 11/29) */
+.alertchip.ac2{width:auto}
+.ac2 .ac-big,.ac2 .ac-big.on{display:inline-flex!important;width:auto!important;max-width:100%}
