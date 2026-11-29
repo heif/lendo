@@ -116,6 +116,14 @@
   function worldPx(lng, lat, z) { var sc = 512 * Math.pow(2, z), sy = Math.sin(lat * Math.PI / 180); return [(lng + 180) / 360 * sc, (0.5 - Math.log((1 + sy) / (1 - sy)) / (4 * Math.PI)) * sc]; }
   // Small knots of nearby items (≤ 8 within a pin's width of each other, e.g. one owner's things) fan out in a ring
   // around their middle so each shows; bigger crowds stay put and the declutter picks which show.
+  /* fanned-out pins never land on water (Scott, 11/29: items in the Hudson). Checks the rendered water layers; off-screen = can't tell = OK */
+  var WATER = null;
+  function wet(ll) {
+    if (WATER === null) { var ls = (map.getStyle() && map.getStyle().layers) || []; WATER = ls.map(function (l) { return l.id; }).filter(function (id) { return /^water(-|$)|^waterway/.test(id); }); if (!ls.length) WATER = null; }
+    if (!WATER || !WATER.length) return false;
+    try { var p = map.project(ll), w = map.getCanvas().clientWidth, h = map.getCanvas().clientHeight; if (p.x < 0 || p.y < 0 || p.x > w || p.y > h) return false; return map.queryRenderedFeatures([p.x, p.y], { layers: WATER }).length > 0; } catch (e) { return false; }
+  }
+  var dryRev = 0; /* bumped once the map has drawn its water, so fan-outs placed before that are checked again */
   function computePos(z) {
     POS = {}; var cosLat = Math.cos(map.getCenter().lat * Math.PI / 180), mpp = 78271.5 * cosLat / Math.pow(2, z);
     var arr = items.filter(function (it) { return it.lat != null; }).sort(function (a, b) { return a.id < b.id ? -1 : 1; });
@@ -136,6 +144,10 @@
       var rpx = n === 2 ? 46 : Math.min(130, 48 / Math.sin(Math.PI / n)), rm = Math.min(rpx * mpp, 250), a0 = (hid(arr[g[0]].id) % 628) / 100;
       g.forEach(function (i, t) { var a = a0 + 6.2832 * t / n; POS[arr[i].id] = [clng + rm * Math.sin(a) / (111320 * cosLat), clat + rm * Math.cos(a) / 111320]; });
     });
+    /* a fanned pin on water: walk it back toward its real spot (8 steps); still wet → its real spot */
+    arr.forEach(function (it) { var q = POS[it.id]; if (!q || (q[0] === it.lng && q[1] === it.lat) || !wet(q)) return;
+      for (var k = 1; k <= 8; k++) { var f = 1 - k / 8, c = [it.lng + (q[0] - it.lng) * f, it.lat + (q[1] - it.lat) * f]; if (!wet(c)) { POS[it.id] = c; return; } }
+      POS[it.id] = [it.lng, it.lat]; });
   }
   // Which pins show when they'd overlap: variety first (one per category in turn), most-rented categories and items
   // lead; pins already showing keep their place so nothing swaps while you look at it.
@@ -199,10 +211,10 @@
   }
   function refresh(force) {
     if (!map.getSource('pins')) return;
-    var z = Math.round(map.getZoom() * 2) / 2, key = z + '|' + itemsRev + '|' + (sel || '');
+    var z = Math.round(map.getZoom() * 2) / 2, key = z + '|' + itemsRev + '.' + dryRev + '|' + (sel || '');
     if (force || key !== layoutKey) {
       var sameBand = layoutKey.split('|')[0] === String(z), sticky = sameBand ? SHOW.map(function (it) { return it.id; }) : [];
-      if (!sameBand || layoutKey.split('|')[1] !== String(itemsRev)) computePos(z);
+      if (!sameBand || layoutKey.split('|')[1] !== itemsRev + '.' + dryRev) computePos(z);
       pickShown(z, sticky); layoutKey = key;
       var m = map.getSource('more'); if (m) m.setData(moreGeo());
       SHOW.forEach(ensureIcon); HIDE.forEach(function (it) { if (MINI[it.id]) ensureMini(it); });
@@ -408,6 +420,8 @@
     });
   }
   map.on('load', function () { setTimeout(checkCityBounce, 900); });
+  /* after the map settles (first draw, a pan to new streets): if a fanned pin now on screen sits on water, lay out again */
+  map.on('idle', function () { var bad = items.some(function (it) { var q = POS[it.id]; return q && (q[0] !== it.lng || q[1] !== it.lat) && wet(q); }); if (bad) { dryRev++; refresh(true); } });
   map.on('moveend', function () { var c = map.getCenter(), ct = cityOf(c.lng, c.lat); if (ct && ct.id !== bounceCity) checkCityBounce(); });
   setInterval(function () { if (!document.hidden && bounceCity) checkCityBounce(); }, 30000);
   function cityOf(lng, lat) { if (!PL) return null; for (var i = 0; i < PL.cities.length; i++) { var ct = PL.cities[i], b = ct.bbox; if (b ? lng >= b[0] - 0.05 && lng <= b[2] + 0.05 && lat >= b[1] - 0.05 && lat <= b[3] + 0.05 : Math.abs(lng - ct.lng) < 0.45 && Math.abs(lat - ct.lat) < 0.3) return ct; } return null; }
