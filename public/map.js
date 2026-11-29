@@ -534,10 +534,20 @@
     if (!w) return more ? 'another one' : 'one';
     return (more ? 'another ' : (/^[aeiou]/.test(w) ? 'an ' : 'a ')) + w;
   }
+  function alertBare(raw) { var w = alertNoun(raw, false).replace(/^(an?|another) /, ''); return w === 'one' ? 'it' : w; }
+  /* option 1 (Scott, 11/29): white card, headline, one line, big orange two-line button "Alert me! / ladder near me" */
+  function alertBody(on) {
+    var bell = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg>';
+    var nn = esc(alertBare(q.value));
+    return (qNote ? '<div class="ac-h">' + qNote + '</div>' : '') +
+      (on ? '<button type="button" class="ac-big ac-pill on" role="switch" aria-checked="true"><big>✓ Alerting you</big><small>' + nn + ' near me · tap to turn off</small></button>'
+          : '<button type="button" class="ac-big ac-pill" role="switch" aria-checked="false"><big>' + bell + ' Alert me!</big><small>' + nn + ' near me</small></button>') +
+      '<p class="ac-s">' + (on ? 'You get 1 text when one’s listed' : '1 text when one’s listed · off anytime') + '</p>';
+  }
   function alertCard(on, cb, guest) {
-    var chip = $('alertChip');
+    var chip = $('alertChip'); chip.classList.add('ac2');
     if (guest) { /* not logged in: nothing is saved yet, so no OFF switch — an orange Turn on that goes through login and comes back ON */
-      chip.innerHTML = (qNote ? '<div class="ac-h">' + qNote + '</div>' : '') + '<button type="button" class="ac-pill"><span>🔔 Text me when ' + alertNoun(q.value, !qNote) + ' is listed</span><i class="ac-go">Turn on</i></button>';
+      chip.innerHTML = alertBody(false);
       chip.hidden = false;
       /* phones: Turn on = text Lendo ("Need a snowblower…"); the reply makes the account, saves the alert, texts a login link */
       if (document.documentElement.classList.contains('android')) { chip.querySelector('.ac-pill').onclick = cb; return; } /* Android: texts to Lendo don't arrive → log in on the web */
@@ -553,8 +563,7 @@
       }; return; }
       chip.querySelector('.ac-pill').onclick = cb; return;
     }
-    chip.innerHTML = (qNote ? '<div class="ac-h">' + qNote + '</div>' : '') +
-      '<button type="button" class="ac-pill' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '"><span>' + (on ? '🔔 <b class="ac-on">Text alert ON</b> · you’ll get a text when ' + alertNoun(q.value, !qNote) + ' is listed' : '🔕 Text alert off · tap to get a text when ' + alertNoun(q.value, !qNote) + ' is listed') + '</span><i class="ac-sw"><em>' + (on ? 'ON' : 'OFF') + '</em><b></b></i></button>';
+    chip.innerHTML = alertBody(on);
     chip.hidden = false; chip.querySelector('.ac-pill').onclick = cb;
   }
   function alertChip(now) {
