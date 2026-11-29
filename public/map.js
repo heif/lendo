@@ -538,9 +538,9 @@
   /* option D (Scott, 11/29): no card, "No results" on the map, big orange "Alert me when a ladder is available" */
   function alertBody(on) {
     var bell = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg>';
-    var aw = esc(alertNoun(q.value, false)), av = '<span style="white-space:nowrap">is available</span>';
+    var aw = esc(alertNoun(q.value, !qNote)), av = '<span style="white-space:nowrap">is available</span>';
     /* short item: "Alert me when / a ladder is available"; long item: "Alert me when a circular saw / is available" */
-    var two = function (lead) { return aw.length <= 10 ? lead + '<br>' + aw + ' ' + av : '<span class="ac-long">' + lead + ' ' + aw + '<br>' + av + '</span>'; };
+    var two = function (lead) { return aw.length <= 12 ? lead + '<br>' + aw + ' ' + av : '<span class="ac-long">' + lead + ' ' + aw + '<br>' + av + '</span>'; };
     /* balanced 2 lines (Scott, 11/29): never a lonely "available"; bell spans both lines */
     return (qNote ? '<div class="ac-h">' + qNote + '</div>' : '') +
       (on ? '<button type="button" class="ac-big ac-pill on" role="switch" aria-checked="true"><span class="ac-bell">✓</span><big>' + two('Alerting you when') + '<small>tap to turn off</small></big></button>'
