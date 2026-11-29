@@ -247,7 +247,7 @@ rentals.get('/r/:id', requireUser, async (c) => {
         ) : <div class="card"><b>Asked {firstName(other.name)} to keep it until {fmtDay(backDay(ox.new_end))}</b><div class="hint">{money(ox.total_cents)} held on your card · charged only if {firstName(other.name)} says yes</div></div>) : null}
         {extCells.length ? (
           <form method="post" action={'/r/' + r.id + '/extend'} class="card" data-o={firstName(other.name)}>
-            <b>Need it longer?</b><div class="hint" style="margin-top:2px">Now due back {fmtDay(backDay(r.end_day))}{extOk.length ? '' : ' · booked right after, so it can’t be extended'}</div>
+            <b>Need it longer?</b>{extOk.length ? null : <div class="hint" style="margin-top:2px">Booked right after, so it can’t be extended</div>}
             {extOk.length ? <>
               <div class="days" style="margin-top:8px">{(() => { const dt = new Date(backDay(r.end_day) + 'T00:00:00Z'), t = r.return_time || r.pickup_time; /* first cell = the current return day + time (Scott, 11/29) */
                 return <button type="button" class="on cur" disabled aria-label="Current return day"><small>{dt.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })}</small><b>{dt.getUTCDate()}</b><i>{t ? fmtHM(t) : '?'}</i></button>; })()}{extCells.map(d => { const ok = extOk.includes(d), p = ok ? extPrice(c.env, r, it.price_cents, it.week_cents, d) : null; const dt = new Date(backDay(d) + 'T00:00:00Z'); /* cell shows the return day (24h after the last rented day) */
