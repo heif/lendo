@@ -228,17 +228,21 @@ h.addEventListener('touchend',function(e){if(x0===null)return;var dx=e.changedTo
                   </form></details>) : <span />}{!isOwner && !it.demo ? <Flag kind="item" target={it.id} back={'/i/' + it.id} user={u} cls="iflag" /> : null}</div>
           </div>
         </details>
-        <details class="ir">
-          <summary><small>Who</small><b class="ir-v"><span class="ir-av">{owner.photo_key ? <img src={'/p/' + owner.photo_key} alt="" /> : (owner.name || '?').charAt(0).toUpperCase()}</span>{shortName(owner.name)} <span class="ir-m">{rate}</span></b>{chev}</summary>
-          <div class="ir-x">
-            <a href={'/u/' + owner.id} class="owner-row owner-tight owner-orb">
-              <OwnerOrbit name={owner.name} photo={owner.photo_key} items={others.map(o => ({ src: o.avatar_key ? '/p/' + o.avatar_key : '/c/' + oph[o.id] + '?s=200', cut: true })).filter(x => !x.src.endsWith('undefined'))} />
-              <span class="owner-txt"><b>{shortName(owner.name)}</b><small>{rep.as_owner_avg ? `${starStr(rep.as_owner_avg)} · ${rep.rentals} rentals · ` : ''}{rep.listed} listed</small></span>
-              <svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="M2 2L8 8L2 14" fill="none" stroke="#1E3A2B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            </a>
-            {review ? <p class="ir-p">“{review.rv}” · {shortName(review.nm)}</p> : null}
-          </div>
-        </details>
+        {/* Who (Scott, 11/30): the one line says it all (name · stars · rentals · listed) and links to the profile; it only opens when there's more to say (a review) */}
+        {(() => { const av = <span class="ir-av">{owner.photo_key ? <img src={'/p/' + owner.photo_key} alt="" /> : (owner.name || '?').charAt(0).toUpperCase()}</span>;
+          const line = [rate, rep.rentals ? `${rep.rentals} rental${rep.rentals === 1 ? '' : 's'}` : '', rep.listed ? `${rep.listed} listed` : ''].filter(Boolean).join(' · ');
+          return !review ? <a class="ir ir-link" href={'/u/' + owner.id}><small>Who</small><b class="ir-v">{av}{shortName(owner.name)} <span class="ir-m">{line ? '· ' + line : ''}</span></b><i class="ir-go" aria-hidden="true" /></a>
+            : <details class="ir">
+                      <summary><small>Who</small><b class="ir-v"><span class="ir-av">{owner.photo_key ? <img src={'/p/' + owner.photo_key} alt="" /> : (owner.name || '?').charAt(0).toUpperCase()}</span>{shortName(owner.name)} <span class="ir-m">{rate}</span></b>{chev}</summary>
+                      <div class="ir-x">
+                        <a href={'/u/' + owner.id} class="owner-row owner-tight owner-orb">
+                          <OwnerOrbit name={owner.name} photo={owner.photo_key} items={others.map(o => ({ src: o.avatar_key ? '/p/' + o.avatar_key : '/c/' + oph[o.id] + '?s=200', cut: true })).filter(x => !x.src.endsWith('undefined'))} />
+                          <span class="owner-txt"><b>{shortName(owner.name)}</b><small>{rep.as_owner_avg ? `${starStr(rep.as_owner_avg)} · ${rep.rentals} rentals · ` : ''}{rep.listed} listed</small></span>
+                          <svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="M2 2L8 8L2 14" fill="none" stroke="#1E3A2B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                        </a>
+                        {review ? <p class="ir-p">“{review.rv}” · {shortName(review.nm)}</p> : null}
+                      </div>
+                    </details>; })()}
         {it.status === 'live' || isOwner ? (
         <details class="ir" open>
           <summary><small>When</small><b class="ir-v" id="whenSum">Pick days</b>{chev}</summary>
