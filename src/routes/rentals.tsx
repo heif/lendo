@@ -25,6 +25,7 @@ import { canOpen, claimFor, isOpen, openClaim } from '../lib/claims';
 import { lateInfo, lateWaived } from '../lib/late';
 import { payoutOf, quote, taxRateFor, creditOk } from '../lib/money';
 import { selfMigrate } from '../lib/migrate';
+import { creditLeft, voipBlocked } from '../lib/credit';
 import { accept, allGood, decline, customerCancel, holdDeposit, markHeld, pickedUp, rate, relay, returned } from '../lib/rentals';
 import { smsHref, textsPaused, textUser } from '../lib/blooio';
 
@@ -50,9 +51,11 @@ rentals.post('/i/:id/rent', async (c) => {
   const rid = id('r');
   const t = now();
   // promo credit ($5 phone bar, or $10 from the list-10 promo): used once, off the rent only. Tax is on the rent after credit; Lendo's fee comes out of the owner's payout
-  const prior = await c.env.DB.prepare(`SELECT COUNT(*) n FROM rentals WHERE renter_id = ? AND credit_cents > 0 AND status IN ('held','confirmed','picked_up','returned','closed')`).bind(u.id).first<{ n: number }>();
+  /* guards (fraud review 11/30, src/lib/credit.ts): a late cancel uses the credit up; no credit for VoIP numbers; one per card (checked when the card arrives, webhooks.ts) */
+  const left = creditOk(it.price_cents) ? await creditLeft(c.env, u) : 0;
+  const credit = left && !(await voipBlocked(c.env, u)) ? left : 0;
   const rate = taxRateFor(it.lat, it.lng);
-  const q = quote(c.env, rent, (u.promo_cents || 0) > 0 && !(prior?.n) && creditOk(it.price_cents) ? u.promo_cents : 0, rate);
+  const q = quote(c.env, rent, credit, rate);
   const ins = () => c.env.DB.prepare(`INSERT INTO rentals (id, listing_id, owner_id, renter_id, start_day, end_day, days, rent_cents, fee_cents, total_cents, credit_cents, tax_cents, tax_rate, payout_cents, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .bind(rid, it.id, it.owner_id, u.id, start, end, days, q.rent, q.fee, q.total, q.credit, q.tax, rate, q.payout, 'requested', t, t).run();
   /* right after a deploy the tax columns may not exist yet (cron migrates every 5 min) → migrate now and retry */

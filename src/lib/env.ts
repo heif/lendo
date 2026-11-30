@@ -38,7 +38,7 @@ export type User = {
   id: string; phone: string; name: string | null; hood: string | null; cross_streets: string | null;
   lat: number | null; lng: number | null; pickup_spots: string | null; stripe_account_id: string | null;
   stripe_customer_id: string | null; nudges: number; texts: number; replied: number; sms_ok?: number | null; email?: string | null; address: string | null; mapbox_id: string | null; geocoded_at: number | null; hood_id: string | null; created_at: number; alert_day?: string | null; alert_sent?: number; alert_more?: number;
-  promo_cents: number; promo_claimed_at: number | null; demo: number; photo_key?: string | null; ig?: string | null; x?: string | null; linkedin?: string | null;
+  promo_cents: number; promo_claimed_at: number | null; line_type?: string | null; demo: number; photo_key?: string | null; ig?: string | null; x?: string | null; linkedin?: string | null;
   admin?: boolean; // set by loadUser: ADMIN_PHONES (owner) or admin_role granted at /admin/access
   admin_role?: string | null; // 'view' | 'full' (granted); owner = ADMIN_PHONES
   admin_level?: 'owner' | 'full' | 'view' | null;
@@ -66,7 +66,7 @@ export type Rental = {
   created_at: number; updated_at: number; expires_at: number | null;
   held_at: number | null; owner_nudges: number; alts: string | null; credit_cents: number; list_rent_cents: number | null; late_cancel: number; tax_cents: number; payout_cents: number | null; tax_rate: number;
   combo_pi?: string | null; hold_pi?: string | null; /* one charge for several items answered YES together (stripe.ts chargeTogether) */
-  deposit_cents?: number; deposit_pi?: string | null; deposit_status?: 'due' | 'held' | 'failed' | 'released' | 'captured' | null; returned_at?: number | null; deposit_at?: number | null; stripe_customer?: string | null; stripe_pm?: string | null;
+  deposit_cents?: number; deposit_pi?: string | null; deposit_status?: 'due' | 'held' | 'failed' | 'released' | 'captured' | null; returned_at?: number | null; deposit_at?: number | null; stripe_customer?: string | null; stripe_pm?: string | null; card_fp?: string | null;
 };
 
 // A problem with a rental, decided by AI. One per rental.

@@ -188,6 +188,9 @@ export async function rememberCard(env: Env, rentalId: string, piId: string | nu
     const pi = await s.paymentIntents.retrieve(piId);
     const cust = typeof pi.customer === 'string' ? pi.customer : pi.customer?.id ?? null, pm = typeof pi.payment_method === 'string' ? pi.payment_method : pi.payment_method?.id ?? null;
     if (cust && pm) await env.DB.prepare('UPDATE rentals SET stripe_customer = ?, stripe_pm = ? WHERE id = ?').bind(cust, pm, rentalId).run();
+    /* the card's fingerprint: one promo credit per card (credit.ts cardReused). Separate write: before the migration runs it just fails quietly */
+    const fp = pm ? (typeof pi.payment_method === 'object' && pi.payment_method?.card?.fingerprint) || (await s.paymentMethods.retrieve(pm)).card?.fingerprint || null : null;
+    if (fp) await env.DB.prepare('UPDATE rentals SET card_fp = ? WHERE id = ?').bind(fp, rentalId).run().catch(() => 0);
   } catch (e) { await logErr(env.DB, 'remember card', e, { rental: rentalId }); }
 }
 

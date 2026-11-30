@@ -3,6 +3,7 @@ import { EMOJI_JSON } from '../lib/emoji';
 import { shortOf } from '../lib/shortname';
 import { pickStrip, tickerOn, cityAt } from '../lib/strips';
 import { holdFor } from '../lib/value';
+import { creditLeft } from '../lib/credit';
 import { guaranteeCap } from '../lib/claims';
 import { Hono, type Context } from 'hono';
 import { GIFT_TEXT, smsHref } from '../lib/blooio';
@@ -160,7 +161,7 @@ export const itemPage = async (c: Ctx, lid: string, pretty = false) => {
   const today = localToday(it.lng);
   const to = addDays(today, 13);
   const busy = await busyDays(c.env.DB, it.id, today, to);
-  const credit = u && (u.promo_cents || 0) > 0 && !((await c.env.DB.prepare(`SELECT COUNT(*) n FROM rentals WHERE renter_id = ? AND credit_cents > 0 AND status IN ('held','confirmed','picked_up','returned','closed')`).bind(u.id).first<{ n: number }>())?.n) ? u.promo_cents : 0;
+  const credit = await creditLeft(c.env, u);
   const creditHere = credit && creditOk(it.price_cents) ? credit : 0; /* only off items $15/day+ */
   const creditBadge = u?.id !== it.owner_id && creditOk(it.price_cents) && it.status === 'live' && !it.demo ? (u ? creditHere : 500) : 0; /* logged out: the gift is $5 */
   const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
