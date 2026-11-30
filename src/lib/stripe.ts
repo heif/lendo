@@ -110,12 +110,18 @@ export async function connectOnboardingUrl(env: Env, owner: User): Promise<{ url
   /* Stripe asks every account for a website or product description; owners have none → fill it with their Lendo profile so they never see the question (Scott, 11/30) */
   const profile = { business_url: (owner as any).handle ? `${env.APP_URL}/${(owner as any).handle}` : env.APP_URL, product_description: 'Rents out their own personal items (tools, gear, household things) to neighbors through Lendo (lendo.co), a peer-to-peer rental marketplace. Paid by Lendo per rental.' };
   if (acct) { try { await v2(env, `/core/accounts/${acct}`, { defaults: { profile } }); } catch (e) { await logErr(env.DB, 'payout profile update', e, { user: owner.id }); } }
+  const [first, ...rest] = (owner.name || '').trim().split(/\s+/); const last = rest.join(' ');
   if (!acct) {
     const a = await v2(env, '/core/accounts', {
       ...(owner.email ? { contact_email: owner.email } : {}),
       ...(owner.name ? { display_name: owner.name } : {}),
       dashboard: 'express',
-      identity: { country: 'us', entity_type: 'individual' },
+      /* everything Lendo already knows goes in, so Stripe asks as little as possible (Scott, 11/30: owners aren't businesses) */
+      identity: { country: 'us', entity_type: 'individual', individual: {
+        ...(first ? { given_name: first } : {}), ...(last ? { surname: last } : {}),
+        ...(owner.email ? { email: owner.email } : {}),
+        ...(/^\+1\d{10}$/.test(owner.phone || '') ? { phone: owner.phone } : {}),
+      } },
       configuration: { recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } } },
       defaults: { responsibilities: { fees_collector: 'application', losses_collector: 'application' }, profile },
       metadata: { user_id: owner.id },
@@ -124,7 +130,7 @@ export async function connectOnboardingUrl(env: Env, owner: User): Promise<{ url
     await env.DB.prepare('UPDATE users SET stripe_account_id = ? WHERE id = ?').bind(acct, owner.id).run();
     await logEvent(env.DB, 'payout.account_created', { user: owner.id, data: { acct, v: 2 } });
   }
-  const link = await v2(env, '/core/account_links', { account: acct, use_case: { type: 'account_onboarding', account_onboarding: { refresh_url: `${env.APP_URL}/payout`, return_url: `${env.APP_URL}/payout?done=1` } } });
+  const link = await v2(env, '/core/account_links', { account: acct, use_case: { type: 'account_onboarding', account_onboarding: { collection_options: { fields: 'currently_due', future_requirements: 'omit' }, refresh_url: `${env.APP_URL}/payout`, return_url: `${env.APP_URL}/payout?done=1` } } });
   return { url: link.url, accountId: acct! };
 }
 

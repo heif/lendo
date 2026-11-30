@@ -732,7 +732,7 @@ rentals.get('/payout', requireUser, async (c) => {
         <h2 style="margin:0 0 12px;font-size:24px;font-weight:900;letter-spacing:-.02em">Where should your money go?</h2>
         {pending?.s ? <div class="flash" style="margin:0 0 12px">{money(pending.s)} waiting to be paid out.</div> : null}
         {!s ? <div class="flash err" style="margin:0 0 12px">Stripe isn't configured on this server yet.</div> : connected ? <div class="flash" style="margin:0 0 12px">✓ Connected. {detail}</div> : (
-          <form method="post" action="/payout"><button class="btn pri full" type="submit">{u.stripe_account_id ? 'Finish setup' : 'Add a debit card or bank'}</button>{detail ? <p class="hint">{detail}</p> : null}</form>
+          <form method="post" action="/payout"><button class="btn pri full" type="submit">{u.stripe_account_id ? 'Finish setup' : 'Add a debit card or bank'}</button><p class="hint">~2 min with Stripe, Lendo's payments partner · it asks for your birthday, address and last 4 of your SSN (the law requires it to pay you) · no business needed</p>{detail ? <p class="hint">{detail}</p> : null}</form>
         )}
       </section>
     </Layout>
