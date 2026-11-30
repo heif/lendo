@@ -1330,3 +1330,7 @@ body:has(.rentbar) .promo.pu{display:none!important}
 .irows .askrow .askd>summary.askbtn{margin:0!important;padding:0!important;line-height:1.2}.irows .askrow .iflag,.irows .askrow .iflag summary{display:flex;align-items:center}
 .irows .askrow>*{margin-top:0!important;margin-bottom:0!important}.irows .askrow .askd{line-height:1.2}.irows .askrow .askd>summary{display:inline-flex!important;align-items:center}
 .irows .askrow .askd>summary,.irows .askrow>a.askbtn{position:relative;top:2px}
+
+/* I'm here: one plain solid button (Scott, 11/30) */
+.rchip.qr{border:2.5px solid var(--ink)!important;border-radius:999px!important;background:#fff;font-weight:900;padding:8px 16px!important;box-shadow:0 3px 0 var(--ink)}
+.rchip.qr:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
