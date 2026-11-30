@@ -190,15 +190,16 @@ rentals.get('/r/:id', requireUser, async (c) => {
             [isOwner ? <>{who} asked</> : <>You asked {who}</>, stage === 0 ? [isOwner ? `you’d earn ${earn} after ${c.env.FEE_PCT}% fee` : `${tot} held on your card (not a charge)`] : []],
             [stage === 0 ? (isOwner ? 'Say YES or NO' : <>Waiting for {nm}’s YES <em class="rts">(no charge until then)</em></>) : (isOwner ? 'You said YES' : `${nm} said YES`), stage >= 1 ? [isOwner ? `you earn ${earn}` : `you paid ${tot}` + (comboN > 1 ? ` · one charge for ${comboN} items` : '')] : []],
             [signed ? (isOwner ? `${nm} signed Lendo Promise` : 'You signed Lendo Promise') : isOwner ? `${nm}’s Lendo Promise` : `Sign Lendo Promise to ${nm}`,
-              signed ? [] : promNow ? (isOwner ? ['not signed yet · reminder texted'] : []) : []],
-            [stage > 2 || r.status === 'picked_up' ? 'Picked up' : 'Pickup ' + dayWord(r.start_day, it.lng) + timeWord(r.pickup_time), stage === 1 && !promNow ? [conf, spot, chg, how, pickNote, cal] : stage === 1 ? [conf, pickNote, cal] : [pickNote]],
+              []],
+            [stage > 2 || r.status === 'picked_up' ? 'Picked up' : 'Pickup ' + dayWord(r.start_day, it.lng) + timeWord(r.pickup_time), stage === 1 && (!promNow || isOwner) ? [conf, spot, chg, how, pickNote, cal] : stage === 1 ? [conf, pickNote, cal] : [pickNote]],
             [stage === 3 ? 'Returned' : 'Return ' + dayWord(backDay(r.end_day), it.lng) + timeWord(r.return_time || r.pickup_time), stage === 2 ? [spot, chg, how, retNote] : [retNote]],
           ];
-          const now = stage === 0 ? 1 : promNow ? 2 : stage === 1 ? 3 : stage === 2 ? 4 : 5;
+          /* the Promise is the customer's step: the owner never waits on it or sees it until it's signed (Scott, 11/30) */
+          const now = stage === 0 ? 1 : promNow && !isOwner ? 2 : stage === 1 ? 3 : stage === 2 ? 4 : 5;
           /* small, two lines, far right of the current step (Scott, 11/30) */
           const cancel = !isOwner && stage <= 1 ? <button type="submit" form="cancelForm" class="rcx">Cancel<br />{stage === 0 ? 'request' : 'rental'}</button> : null;
           return <>
-            {hi ? <i hidden data-lh="five"></i> : c.req.query('paid') && r.status === 'held' ? <i hidden data-lh="fist"></i> : null}<ol class="rlist">{S.map(([t, d], i) => { const dd = sep(d); return <li class={i < now || (i === 2 && signed) ? 'done' : i === now ? 'now' : ''}><i></i><div><b>{t}</b>{i === 2 && signed ? <u class="rview" onclick="document.getElementById('promView').showModal()">View</u> : null}{i < now || (i === 2 && signed) ? at(T[i]) : null}{dd.length ? <span>{dd}</span> : null}{i === 2 && promNow && !isOwner ? <button type="button" class="rsign" onclick="document.getElementById('promSign').showModal()">✍️ Sign</button> : null}</div>{i === now ? cancel : null}</li>; })}</ol>
+            {hi ? <i hidden data-lh="five"></i> : c.req.query('paid') && r.status === 'held' ? <i hidden data-lh="fist"></i> : null}<ol class="rlist">{S.map(([t, d], i) => { if (i === 2 && isOwner && !signed) return null; const dd = sep(d); return <li class={i < now || (i === 2 && signed) ? 'done' : i === now ? 'now' : ''}><i></i><div><b>{t}</b>{i === 2 && signed ? <u class="rview" onclick="document.getElementById('promView').showModal()">View</u> : null}{i < now || (i === 2 && signed) ? at(T[i]) : null}{dd.length ? <span>{dd}</span> : null}{i === 2 && promNow && !isOwner ? <button type="button" class="rsign" onclick="document.getElementById('promSign').showModal()">✍️ Sign</button> : null}</div>{i === now ? cancel : null}</li>; })}</ol>
             {cancel && paused ? <div class="rfoot">{paused ? <a class="rpaused sms-only" href={smsHref(c.env, 'OK')}>📵 Your texts from Lendo are paused · <u>text OK</u></a> : <span></span>}</div> : null}
             {more.length ? <div class="radd"><p class="radd-h">Add another from {nm} · same days</p><div class="radd-l">{more.map(x => <a href={`/i/${x.id}?start=${r.start_day}&end=${backDay(r.end_day)}&same=1`}>{x.img ? <img class="cut" data-trim="1" src={x.img} alt="" loading="lazy" /> : <span />}<b>{x.name}</b><small>{money(x.price_cents)}/day</small></a>)}</div></div> : null}
           </>; })() : null}
@@ -515,8 +516,8 @@ rentals.post('/r/:id/promise', requireUser, async (c) => {
     await c.env.PHOTOS.put(key, bin, { httpMetadata: { contentType: 'image/png' } });
   }
   await c.env.DB.prepare('UPDATE rentals SET promise_at = ?, promise_sig = ? WHERE id = ? AND promise_at IS NULL').bind(Date.now(), key, r.id).run();
-  const owner = await userById(c.env.DB, r.owner_id);
-  if (owner) c.executionCtx.waitUntil(textUser(c.env, owner, `${firstName(u.name) || 'Your customer'} signed the Lendo Promise for your ${(await listingById(c.env.DB, r.listing_id))?.name || 'item'} ${c.env.APP_URL}/r/${r.id}`, 'rental').catch(() => {}));
+  await logEvent(c.env.DB, 'promise.signed', { user: u.id, rental: r.id });
+  /* no text to the owner: the Promise is the customer's step, nothing for the owner to track (Scott, 11/30) */
   return c.redirect('/r/' + r.id);
 });
 
