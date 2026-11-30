@@ -7,7 +7,7 @@ import type { Env, Rental, User, Listing } from './env';
 import { textUser, reachAll } from './blooio';
 import { addMessage, userById, listingById } from './db';
 import { logEvent, logErr } from './log';
-import { GOT_ASK, hm12, parseHM, payoutAsk, TIME_ASK } from './rentals';
+import { alsoFree, GOT_ASK, hm12, parseHM, payoutAsk, TIME_ASK } from './rentals';
 import { sendInvites } from './invite';
 import { backLine, readyLine, shortOf } from './shortname';
 import { backDay, firstName, fmtDay, localToday, now, tzFor } from './util';
@@ -208,11 +208,13 @@ export async function handoffTick(env: Env): Promise<number> {
     const [ph, pm] = r.pickup_time!.split(':').map(Number), pick = ph * 60 + pm, nowM = localMin(r.llng), until = pick - nowM;
     const p = await people(env, r); if (!p) continue;
     const item = shortOf(p.listing), o = firstName(p.owner.name), cu = firstName(p.renter.name), t = hm12(r.pickup_time!), where = at(r, p.owner);
+    /* the owner's other items free those days, offered once to the customer: in the morning text, or the 1-hour one when the morning was skipped (Scott, 11/30) */
+    const also = async () => { const xs = await alsoFree(env, r).catch(() => [] as string[]); return xs.length && await once(env, 'handoff.also', r.id) ? ` · also free from ${o}: ${xs.join(', ')} · add one ${env.APP_URL}/r/${r.id}` : ''; };
     /* 1 · the day's check: from 9am, or 3 hours before an early pickup (never before 7am) */
     if (until > 60 && nowM >= Math.max(7 * 60, Math.min(9 * 60, pick - 180)) && await once(env, 'handoff.daycheck', r.id)) {
       if (r.time_ok_at && now() - r.time_ok_at < 4 * 3600e3) { await set(env, r.id, 'owner_ready_at = COALESCE(owner_ready_at, ?), renter_ready_at = COALESCE(renter_ready_at, ?)', now(), now()); continue; } /* both just agreed the time: no second ask */
       await textUser(env, p.owner, `Today ${t}${where}: ${cu} picks up the ${item} · ${readyLine(p.listing)} · ${DAY_ASK}`, 'pickup', r.id);
-      await textUser(env, p.renter, `Today ${t}${where}: pick up the ${item} from ${o} · be on time · ${DAY_ASK}`, 'pickup', r.id);
+      await textUser(env, p.renter, `Today ${t}${where}: pick up the ${item} from ${o} · be on time${await also()} · ${DAY_ASK}`, 'pickup', r.id);
       n += 2; continue;
     }
     /* 2 · one hour before (or right away for a pickup set under an hour out): everyone gets a reminder (Scott, 11/28).
@@ -221,7 +223,7 @@ export async function handoffTick(env: Env): Promise<number> {
       const f = (await env.DB.prepare('SELECT * FROM rentals WHERE id = ?').bind(r.id).first<Rental>()) || r;
       const inn = until >= 55 ? 'in 1 hour' : `in ${Math.round(until / 5) * 5} min`;
       for (const [me, other, ready] of [[p.owner, p.renter, f.owner_ready_at], [p.renter, p.owner, f.renter_ready_at]] as const) {
-        const mine = me.id === r.owner_id ? `${cu} picks up the ${item} ${inn}: ${t}${where} · ${readyLine(p.listing)}` : `Pick up the ${item} from ${o} ${inn}: ${t}${where} · be on time`;
+        const mine = me.id === r.owner_id ? `${cu} picks up the ${item} ${inn}: ${t}${where} · ${readyLine(p.listing)}` : `Pick up the ${item} from ${o} ${inn}: ${t}${where} · be on time${await also()}`;
         if (ready) { await textUser(env, me, mine, 'pickup', r.id); n++; continue; }
         await reachAll(env, me, `${mine} · ${DAY_ASK}`, r.id);
         await textUser(env, other, `${firstName(me.name)} hasn't confirmed today's ${t} pickup yet · text here before heading out`, 'pickup', r.id);

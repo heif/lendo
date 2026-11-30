@@ -46,14 +46,17 @@ export async function markHeld(env: Env, r: Rental, paymentIntent: string | null
     return; /* the customer just added it on the site: no second "requested" text */
   }
   await textUser(env, owner, `${firstName(renter.name)} wants your ${shortOf(listing)} ${fmtRange(r.start_day, r.end_day)}. You'd earn ${money(payoutOf(r))}. Reply YES with a pickup time, like "YES 6pm", or NO ${url}`, 'rental', r.id, { emailed: em.ok });
-  /* up to 3 of the owner's other items free those days: "add another" (Scott, 11/25) */
-  const others: string[] = [];
+  await textUser(env, renter, `Requested ${shortOf(listing)} from ${firstName(owner.name)} for ${fmtRange(r.start_day, r.end_day)} · card held, not charged, until they say yes ${url}`, 'rental', r.id);
+}
+
+/** up to 2 of the owner's other items free those days, short names — offered to the customer on pickup day, not in the "requested" text (Scott, 11/30) */
+export async function alsoFree(env: Env, r: Rental): Promise<string[]> {
+  const out: string[] = [];
   for (const x of (await env.DB.prepare(`SELECT id, name, short_name FROM listings WHERE owner_id = ? AND status = 'live' AND id != ? ORDER BY created_at DESC LIMIT 12`).bind(r.owner_id, r.listing_id).all<{ id: string; name: string; short_name: string | null }>()).results) {
-    if (others.length >= 2) break; /* 2, short names (Scott, 11/28: tighter) */
-    if (!(await busyDays(env.DB, x.id, r.start_day, r.end_day)).size) others.push(shortOf(x as any));
+    if (out.length >= 2) break;
+    if (!(await busyDays(env.DB, x.id, r.start_day, r.end_day)).size) out.push(shortOf(x as any));
   }
-  const addLine = others.length ? ` · also from ${firstName(owner.name)}: ${others.join(', ')}` : '';
-  await textUser(env, renter, `Requested ${shortOf(listing)} from ${firstName(owner.name)} for ${fmtRange(r.start_day, r.end_day)} · card held, not charged, until they say yes${addLine} ${url}`, 'rental', r.id);
+  return out;
 }
 
 /** other requests still waiting from the same customer to the same owner for the same days ("add another from Scott", 11/25) */
