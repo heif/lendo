@@ -93,18 +93,47 @@ export async function releaseHold(env: Env, rental: Rental): Promise<void> {
   try { await s.paymentIntents.cancel(rental.stripe_payment_intent); await logEvent(env.DB, 'money.release', { rental: rental.id, data: { pi: rental.stripe_payment_intent } }); } catch (e) { await logErr(env.DB, 'release hold', e, { rental: rental.id }); }
 }
 
+/* Stripe Accounts v2 (11/30): Stripe refuses new Express accounts through Accounts v1 ("create connected accounts with POST /v2/core/accounts").
+   Owners are recipients: they get transfers (rent − fee, claim payouts) and Stripe pays them out to their bank. Express dashboard → Stripe requires
+   fees_collector + losses_collector = application. Transfers stay on /v1/transfers. */
+const V2_VERSION = '2026-11-18.endive';
+async function v2(env: Env, path: string, body?: unknown): Promise<any> {
+  const r = await fetch('https://api.stripe.com/v2' + path, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'Stripe-Version': V2_VERSION, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`stripe v2 ${path} ${r.status}: ${j?.error?.code || ''} ${j?.error?.message || JSON.stringify(j).slice(0, 300)}`);
+  return j;
+}
+
 export async function connectOnboardingUrl(env: Env, owner: User): Promise<{ url: string; accountId: string } | null> {
-  const s = stripe(env);
-  if (!s) return null;
+  if (!env.STRIPE_SECRET_KEY) return null;
   let acct = owner.stripe_account_id;
   if (!acct) {
-    const a = await s.accounts.create({ type: 'express', country: 'US', capabilities: { transfers: { requested: true } }, business_type: 'individual', metadata: { user_id: owner.id } });
-    acct = a.id;
+    const a = await v2(env, '/core/accounts', {
+      ...(owner.email ? { contact_email: owner.email } : {}),
+      ...(owner.name ? { display_name: owner.name } : {}),
+      dashboard: 'express',
+      identity: { country: 'us', entity_type: 'individual' },
+      configuration: { recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } } },
+      defaults: { responsibilities: { fees_collector: 'application', losses_collector: 'application' } },
+      metadata: { user_id: owner.id },
+    });
+    acct = a.id as string;
     await env.DB.prepare('UPDATE users SET stripe_account_id = ? WHERE id = ?').bind(acct, owner.id).run();
-    await logEvent(env.DB, 'payout.account_created', { user: owner.id, data: { acct } });
+    await logEvent(env.DB, 'payout.account_created', { user: owner.id, data: { acct, v: 2 } });
   }
-  const link = await s.accountLinks.create({ account: acct, type: 'account_onboarding', refresh_url: `${env.APP_URL}/payout`, return_url: `${env.APP_URL}/payout?done=1` });
-  return { url: link.url, accountId: acct };
+  const link = await v2(env, '/core/account_links', { account: acct, use_case: { type: 'account_onboarding', account_onboarding: { configurations: ['recipient'], refresh_url: `${env.APP_URL}/payout`, return_url: `${env.APP_URL}/payout?done=1` } } });
+  return { url: link.url, accountId: acct! };
+}
+
+/** can this owner be paid? v2: the recipient's stripe_transfers feature is active; older v1 accounts: payouts_enabled */
+export async function payoutsReady(env: Env, acct: string): Promise<boolean> {
+  try {
+    const a = await v2(env, `/core/accounts/${acct}?include=configuration.recipient`);
+    return a?.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status === 'active';
+  } catch {
+    const s = stripe(env); if (!s) return false;
+    return !!(await s.accounts.retrieve(acct)).payouts_enabled;
+  }
 }
 
 // pay out captured-but-untransferred payouts (rent − Lendo fee; old rows: rent) once an owner connects

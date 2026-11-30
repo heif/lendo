@@ -19,7 +19,7 @@ import { createFlag, Flag, FLAGGABLE, type FlagKind } from '../lib/flags';
 import { requireUser } from '../lib/auth';
 import { addMessage, busyDays, firstPhotos, listingById, photosFor, rentalById, userById } from '../lib/db';
 import { id, money, now, daysBetween, dayStr, addDays, fmtRange, rentFor, firstName, fmtDay, backDay } from '../lib/util';
-import { cardSetupUrl, createCheckout, connectOnboardingUrl, flushPendingPayouts, stripe } from '../lib/stripe';
+import { cardSetupUrl, createCheckout, connectOnboardingUrl, flushPendingPayouts, payoutsReady, stripe } from '../lib/stripe';
 import { HIGH_CENTS, holdFor } from '../lib/value';
 import { canOpen, claimFor, isOpen, openClaim } from '../lib/claims';
 import { lateInfo, lateWaived } from '../lib/late';
@@ -722,7 +722,7 @@ rentals.get('/payout', requireUser, async (c) => {
   const s = stripe(c.env);
   let connected = false, detail = '';
   if (s && u.stripe_account_id) {
-    try { const a = await s.accounts.retrieve(u.stripe_account_id); connected = !!a.payouts_enabled; detail = connected ? 'Payouts on.' : 'Setup not finished yet.'; } catch { detail = 'Could not reach Stripe.'; }
+    try { connected = await payoutsReady(c.env, u.stripe_account_id); detail = connected ? 'Payouts on.' : 'Setup not finished yet.'; } catch { detail = 'Could not reach Stripe.'; }
     if (connected && c.req.query('done')) { const n = await flushPendingPayouts(c.env, u); if (n) detail += ` Sent ${n} pending payout${n === 1 ? '' : 's'}.`; }
   }
   const pending = await c.env.DB.prepare(`SELECT COALESCE(SUM(COALESCE(payout_cents, rent_cents)),0) s FROM rentals WHERE owner_id = ? AND status IN ('confirmed','picked_up','returned','closed') AND paid_out = 0`).bind(u.id).first<{ s: number }>();
