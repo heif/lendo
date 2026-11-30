@@ -102,7 +102,7 @@ function ChatPick(p: { rows: ChatRow[]; me: string; cur: string }) {
   return <div class="chatbar"><label class="chatpick"><span dangerouslySetInnerHTML={{ __html: CHAT_SVG }} /><select aria-label="Which chat" onchange="location.href=this.value">
     {O('/inbox', 'All chats')}
     {people.length ? <optgroup label="People">{people.map(x => O('/inbox?with=' + x.id, x.name))}</optgroup> : null}
-    {p.rows.length ? <optgroup label="Rentals">{p.rows.map(r => O('/r/' + r.id, who(r).name + ' · ' + r.item))}</optgroup> : null}
+    {p.rows.length ? <optgroup label="Rentals">{p.rows.map(r => O('/r/' + r.id, r.owner_id === p.me ? 'Your ' + r.item + ' · ' + who(r).name : who(r).name + '’s ' + r.item))}</optgroup> : null}
   </select></label>{raw(`<script>document.documentElement.style.setProperty('--hh',document.querySelector('.hdr').offsetHeight+'px')</script>`)}</div>;
 }
 
