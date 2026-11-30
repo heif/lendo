@@ -221,7 +221,7 @@ h.addEventListener('touchend',function(e){if(x0===null)return;var dx=e.changedTo
                   <form class="askf" method="post" action={'/i/' + it.id + '/ask'} onsubmit={`event.preventDefault();var f=this,b=f.querySelector('button');if(!f.body.value.trim())return;b.disabled=true;fetch(f.action,{method:'POST',body:new FormData(f),headers:{accept:'application/json'}}).then(function(r){return r.json()}).then(function(j){if(!j.rid)throw 0;var d=document.createElement('div');d.className='askok';d.innerHTML='✓ Sent to ${first.replace(/[^\p{L}\p{N} .-]/gu, '')} · <a href="/r/'+j.rid+'">Open chat</a>';f.parentNode.replaceWith(d)}).catch(function(){b.disabled=false;f.submit()})`}>
                     <textarea name="body" rows={1} maxlength={500} placeholder="What comes with it?" required oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea>
                     <button type="submit" aria-label="Send" dangerouslySetInnerHTML={{ __html: SEND_SVG }} />
-                  </form></details>) : <span />}{!isOwner && !it.demo ? <Flag kind="item" target={it.id} back={'/i/' + it.id} user={u} cls="iflag" /> : null}</div>;
+                  </form></details>) : <span />}{/* the heart lives with What, so the bottom bar is only about renting (Scott, 11/30) */}<span class="askr">{u && !isOwner ? <form method="post" action={'/i/' + it.id + '/save'}><button class="saveh" type="submit" aria-label={saved ? 'Unsave' : 'Save'} dangerouslySetInnerHTML={{ __html: heart(!!saved) }} /></form> : null}{!isOwner && !it.demo ? <Flag kind="item" target={it.id} back={'/i/' + it.id} user={u} cls="iflag" /> : null}</span></div>;
           const more = shortOf(it) !== it.name || !!it.description || !!it.issues || !!ir?.n;
           return !more ? <div class="ir ir-flat"><small>What</small><b class="ir-v">{shortOf(it)} <span class={'ir-gl g' + gr.letter}>{gr.letter}</span></b>{ask}</div>
             : <details class="ir">
@@ -299,7 +299,7 @@ h.addEventListener('touchend',function(e){if(x0===null)return;var dx=e.changedTo
       {it.demo ? <div class="flash" id="demoNote" hidden style="margin:0 16px 90px">This one’s a demo — Iowa City is a preview of what a Lendo neighborhood looks like full. Nothing gets charged. <a href="/list">List your real stuff →</a></div> : null}
       {!isOwner && it.status === 'live' ? (
         <div class="rentbar">
-          {u ? <form method="post" action={'/i/' + it.id + '/save'}><button class="saveh" type="submit" aria-label={saved ? 'Unsave' : 'Save'} dangerouslySetInnerHTML={{ __html: heart(!!saved) }} /></form> : null}
+          
           {it.demo ? <button class="btn pri" style="flex:1" id="rentBtn" type="button" onclick="document.getElementById('demoNote').hidden=false;this.textContent='DEMO LISTING'">RENT IT</button> : <button class="btn pri" style="flex:1" id="rentBtn" disabled form="rentForm" type="submit">{it.price_cents === 0 ? 'PICK DAYS TO BORROW' : 'PICK DAYS TO RENT'}</button>}
         </div>
       ) : isOwner ? <div class="rentbar"><button class="btn pri own-off" style="flex:1" id="rentBtn" type="button" disabled>{it.price_cents === 0 ? 'PICK DAYS TO BORROW' : 'PICK DAYS TO RENT'}</button><a class="btn" href={'/listings/' + it.id + '/edit'} style="flex:none;padding:0 20px">Edit</a></div> : null}

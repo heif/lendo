@@ -1314,3 +1314,19 @@ body:has(.rentbar) .promo.pu{display:none!important}
 /* save heart without a box (Scott, 11/30) */
 .saveh{flex:none;width:52px;height:54px;display:grid;place-items:center;background:none;border:0;padding:0;cursor:pointer}
 .saveh:active svg{transform:scale(.88)}
+
+/* alignment (Scott, 11/30): grade box centered on the name, Who's face centered on the name */
+.irows .ir-gl{vertical-align:middle;position:relative;top:-2px}
+.irows .ir-v:has(.ir-av){display:flex;align-items:center}
+.irows .ir-v:has(.ir-av) .ir-av{flex:none;vertical-align:0;margin-right:8px}
+.irows .ir-v:has(.ir-av) .ir-m{margin-left:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* heart beside Ask/flag in What */
+.askr{display:flex;align-items:center;gap:4px}
+.askr .saveh{width:40px;height:40px}.askr .saveh svg{width:26px;height:26px}
+/* bottom bar: no hard line, a soft edge instead */
+.rentbar{border-top:0!important;box-shadow:0 -6px 14px -8px rgba(30,58,43,.25)}
+.sec.irows{border-bottom:0}
+.irows .askrow{align-items:center}.irows .askrow .askbtn{margin-top:0!important}.irows .askrow .iflag{margin:0}
+.irows .askrow .askd>summary.askbtn{margin:0!important;padding:0!important;line-height:1.2}.irows .askrow .iflag,.irows .askrow .iflag summary{display:flex;align-items:center}
+.irows .askrow>*{margin-top:0!important;margin-bottom:0!important}.irows .askrow .askd{line-height:1.2}.irows .askrow .askd>summary{display:inline-flex!important;align-items:center}
+.irows .askrow .askd>summary,.irows .askrow>a.askbtn{position:relative;top:2px}
