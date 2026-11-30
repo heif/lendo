@@ -167,7 +167,7 @@ rentals.get('/r/:id', requireUser, async (c) => {
           const tot = money(r.total_cents + xTotal), earn = money(payoutOf(r) + xRent);
           const dep = (r.deposit_cents || 0) > 0 ? money(r.deposit_cents!) : '', dst = r.deposit_status;
           const pickNote = !dep ? null : dst === 'held' || stage >= 2 ? (isOwner ? `✓ ${dep} hold on ${nm}'s card${stage === 1 ? ' · OK to hand over' : ''}` : `✓ ${dep} hold (not a charge) on your card`) : dst === 'failed' ? null : (isOwner ? `${dep} hold goes on ${nm}'s card` : `${dep} hold on your card, like a hotel check-in, not a charge`);
-          const retNote = !dep ? null : dst === 'captured' ? 'hold settled by the decision' : dst === 'released' ? `✓ ${dep} hold released` : stage === 3 && dst === 'held' ? (cl && cl.status !== 'withdrawn' ? `${dep} hold stays until the problem is decided` : `${dep} hold released within 24h`) : stage === 3 ? null : `${dep} hold released after it’s back`;
+          const retNote = !dep ? null : dst === 'captured' ? 'hold settled by the decision' : dst === 'released' ? `✓ ${dep} hold released` : stage === 3 && dst === 'held' ? (cl && cl.status !== 'withdrawn' ? `${dep} hold stays until the problem is decided` : `${dep} hold released within 24h`) : stage === 3 ? null : pickNote ? 'hold released after it’s back' : `${dep} hold released after it’s back`; /* the amount shows once (Scott, 11/30) */
           /* A · clean list (11/22): one size, each step's detail on its own line, promise is a step, Cancel in a footer */
           const how = stage === 1 && !r.pickup_time ? (r.time_ask ? `asked for ${fmtHM(r.time_ask)} · waiting for ${isOwner ? 'your' : nm + '’s'} YES` : isOwner ? `no time yet · text Lendo a time, like 6pm` : `no time yet · text Lendo a time that works for you`) : stage === 2 && !r.return_time ? `set a return time with ${nm} in the chat below` : null;
           const signed = !!r.promise_at, promNow = stage === 1 && !signed;
@@ -182,21 +182,18 @@ rentals.get('/r/:id', requireUser, async (c) => {
           /* every done step carries when it happened (events log; columns where they exist) */
           const at = (t?: number | null) => t ? <em class="rts">{fmtStamp(t)}</em> : null;
           const T = [r.held_at || r.created_at, ev['rental.confirmed'], r.promise_at, ev['rental.picked_up'], r.returned_at || ev['rental.returned']];
-          const S: [string, any[]][] = [
-            [isOwner ? `${nm} asked` : 'You asked', stage === 0 ? [isOwner ? `you’d earn ${earn} after ${c.env.FEE_PCT}% fee` : `${tot} held on your card (not a charge)`] : []],
+          const who = <u class="rwho" onclick={`location.href='${(other as any).handle ? '/' + (other as any).handle : '/u/' + other.id}'`}>{nm}</u>;
+          const S: [any, any[]][] = [
+            [isOwner ? <>{who} asked</> : <>You asked {who}</>, stage === 0 ? [isOwner ? `you’d earn ${earn} after ${c.env.FEE_PCT}% fee` : `${tot} held on your card (not a charge)`] : []],
             [stage === 0 ? (isOwner ? 'Say YES or NO' : `Waiting for ${nm}’s YES`) : (isOwner ? 'You said YES' : `${nm} said YES`), stage >= 1 ? [isOwner ? `you earn ${earn}` : `you paid ${tot}` + (comboN > 1 ? ` · one charge for ${comboN} items` : '')] : isOwner ? [] : ['charged only if YES']],
             [signed ? (isOwner ? `${nm} signed Lendo Promise` : 'You signed Lendo Promise') : isOwner ? `${nm}’s Lendo Promise` : `Sign Lendo Promise to ${nm}`,
-              signed ? [] : promNow ? (isOwner ? ['not signed yet · reminder texted'] : []) : stage === 0 ? ['before pickup'] : []],
+              signed ? [] : promNow ? (isOwner ? ['not signed yet · reminder texted'] : []) : []],
             [stage > 2 || r.status === 'picked_up' ? 'Picked up' : 'Pickup ' + dayWord(r.start_day, it.lng) + timeWord(r.pickup_time), stage === 1 && !promNow ? [conf, spot, chg, how, pickNote, cal] : stage === 1 ? [conf, pickNote, cal] : [pickNote]],
             [stage === 3 ? 'Returned' : 'Return ' + dayWord(backDay(r.end_day), it.lng) + timeWord(r.return_time || r.pickup_time), stage === 2 ? [spot, chg, how, retNote] : [retNote]],
           ];
           const now = stage === 0 ? 1 : promNow ? 2 : stage === 1 ? 3 : stage === 2 ? 4 : 5;
           const cancel = !isOwner && stage <= 1 ? <button type="submit" form="cancelForm">{stage === 0 ? 'Cancel request' : 'Cancel rental'}</button> : null;
-          const head = now <= 4 ? S[now][0] : S[4][0];
-          const pic = it.avatar_key ? '/p/' + it.avatar_key : photos[0] ? '/c/' + photos[0].r2_key + '?s=200' : '';
           return <>
-            <a class="rhd2" href={'/i/' + it.id}>{pic ? <img class="cut" data-trim="1" src={pic} alt="" /> : <span class="rhd-ph"></span>}
-              <div style="min-width:0"><b>{head}</b><span>{(() => { const who = <u onclick={`event.preventDefault();location.href='${(other as any).handle ? '/' + (other as any).handle : '/u/' + other.id}'`}>{isOwner ? shortName(other.name) : nm}</u>; return isOwner ? <>Your {it.name} · {who}</> : <>{who}’s {it.name}</>; })()}</span></div></a>
             {hi ? <i hidden data-lh="five"></i> : c.req.query('paid') && r.status === 'held' ? <i hidden data-lh="fist"></i> : null}<ol class="rlist">{S.map(([t, d], i) => { const dd = sep(d); return <li class={i < now || (i === 2 && signed) ? 'done' : i === now ? 'now' : ''}><i></i><div><b>{t}</b>{i === 2 && signed ? <u class="rview" onclick="document.getElementById('promView').showModal()">View</u> : null}{i < now || (i === 2 && signed) ? at(T[i]) : null}{dd.length ? <span>{dd}</span> : null}{i === 2 && promNow && !isOwner ? <button type="button" class="rsign" onclick="document.getElementById('promSign').showModal()">✍️ Sign</button> : null}</div></li>; })}</ol>
             {more.length ? <div class="radd"><p class="radd-h">Add another from {nm} · same days</p><div class="radd-l">{more.map(x => <a href={`/i/${x.id}?start=${r.start_day}&end=${backDay(r.end_day)}&same=1`}>{x.img ? <img class="cut" data-trim="1" src={x.img} alt="" loading="lazy" /> : <span />}<b>{x.name}</b><small>{money(x.price_cents)}/day</small></a>)}</div></div> : null}
             {cancel ? <div class="rfoot">{paused ? <a class="rpaused sms-only" href={smsHref(c.env, 'OK')}>📵 Your texts from Lendo are paused · <u>text OK</u></a> : <span></span>}{cancel}</div> : null}

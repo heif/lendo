@@ -1285,3 +1285,16 @@ body:has(.rentbar) .promo.pu{display:none!important}
 /* guest alert button hugs its bell + text (Scott, 11/29) */
 .alertchip.ac2{width:auto}
 .ac2 .ac-big,.ac2 .ac-big.on{display:inline-flex!important;width:auto!important;max-width:100%}
+
+/* rental timeline, cleaner (Scott, 11/30): no header, clear contrast, tight inside a step, room between steps */
+.rcard .rlist{margin:4px 0 0 5px;padding:0;gap:0;border-left:3px solid #DDD7CB}
+.rcard .rlist li{margin-left:-8px;padding:7px 0;gap:12px;color:#6F7A72}
+.rcard .rlist li:first-child{padding-top:2px}.rcard .rlist li:last-child{padding-bottom:2px}
+.rcard .rlist i{width:13px;height:13px;border-radius:50%;margin-top:3px;background:#fff;border:3px solid #C9C2B4;box-sizing:border-box}
+.rcard .rlist li.done i{background:var(--ink);border-color:var(--ink)}.rcard .rlist li.now i{background:var(--orange);border-color:var(--orange)}
+.rcard .rlist li.done,.rcard .rlist li.now{color:var(--ink)}
+.rcard .rlist div{font-size:16px;line-height:1.2}.rcard .rlist b{font-weight:800}
+.rcard .rlist span{display:block;margin-top:1px;font-size:14px;line-height:1.25;font-weight:700;color:#6F7A72}
+.rcard .rlist li.now span{color:var(--ink)}
+.rcard .rlist li:not(.done):not(.now) span{color:#8C958E}
+.rlist .rwho{color:inherit;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;cursor:pointer}
