@@ -42,7 +42,8 @@ export async function selfMigrate(env: Env): Promise<string[]> {
   const applied: string[] = [];
   for (const [name, sql] of PENDING) {
     if (done.has(name)) continue;
-    const stmts = sql.split(/;\s*(?:\n|$)/).map(s => s.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean);
+    /* comments out first (whole-line and after a statement: 0045 has "…INTEGER;  -- note", which the old split missed → every migration from 0045 on was stuck, 11/30), then one statement per ';' */
+    const stmts = sql.replace(/--[^\n]*/g, '').split(/;\s*/).map(s => s.trim()).filter(Boolean);
     for (const st of stmts) { try { await env.DB.prepare(st).run(); } catch (e: any) { if (!/duplicate column|already exists/i.test(String(e?.message || e))) throw e; } }
     await env.DB.prepare('INSERT INTO d1_migrations (name) VALUES (?)').bind(name).run();
     applied.push(name);
