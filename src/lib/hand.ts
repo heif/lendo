@@ -47,6 +47,8 @@ export function handStill(px = 20): string {
 /** The hand mid-wave (open, tilted, motion lines), self-contained: the favicon (public/favicon.svg). */
 export function handWaveSvg(): string {
   /* thicker line and no motion lines so it reads at 16px */
-  const g = palm(true).replace(/ transform="translate\(\d+(\.\d+)? \d+(\.\d+)?\) scale\(1 \.3\) translate\([^)]*\)"/g, '').replace(' transform="rotate(-38 44 94)"', '').replace(/stroke-width="7"/g, 'stroke-width="8.5"');
+  const g = palm(true).replace(/ transform="translate\(\d+(\.\d+)? \d+(\.\d+)?\) scale\(1 \.3\) translate\([^)]*\)"/g, '').replace(' transform="rotate(-38 44 94)"', '').replace(/stroke-width="7"/g, 'stroke-width="6.5"')
+    /* fan the fingers a little so the lines don't crowd at tab size */
+    .replace('<g class="ix">', '<g class="ix" transform="rotate(-9 44 64)">').replace('<g class="rg">', '<g class="rg" transform="rotate(6 72 64)">').replace('<g class="pk">', '<g class="pk" transform="rotate(13 84 66)">');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 0 112 132"><g transform="rotate(-10 64 124)">${g}</g></svg>`;
 }

@@ -39,7 +39,7 @@ export const Layout: FC<LayoutProps> = (p) => {
         <meta property="og:type" content="website" />
         <meta name="twitter:card" content="summary_large_image" />
         <link rel="stylesheet" href="/app.css" />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
         {p.head}
       </head>
       <body>
