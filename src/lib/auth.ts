@@ -157,7 +157,7 @@ export async function finishLogin(c: Context<{ Bindings: Env; Variables: Vars }>
   const exp = now() + SESSION_DAYS * 86400000;
   deleteCookie(c, AS_COOKIE, { path: '/' }); /* a real login ends any "log in as" */
   await c.env.DB.prepare('INSERT INTO sessions (id, user_id, expires_at) VALUES (?,?,?)').bind(sid, user.id, exp).run();
-  await logEvent(c.env.DB, 'login', { user: user.id, data: { ua: (c.req.header('user-agent') || '').slice(0, 160), ip_country: (c.req.raw as any).cf?.country ?? null } });
+  await logEvent(c.env.DB, 'login', { user: user.id, data: { ua: (c.req.header('user-agent') || '').slice(0, 160), ip_country: (c.req.raw as any).cf?.country ?? null, ip_region: (c.req.raw as any).cf?.region ?? null, ip_lat: Math.round(parseFloat((c.req.raw as any).cf?.latitude) * 10) / 10 || null, ip_lng: Math.round(parseFloat((c.req.raw as any).cf?.longitude) * 10) / 10 || null } });
   if (/Android/i.test(c.req.header('user-agent') || '')) await c.env.DB.prepare('UPDATE users SET android = 1 WHERE id = ?').bind(user.id).run().catch(() => {});
   setCookie(c, COOKIE, sid, { path: '/', httpOnly: true, sameSite: 'Lax', secure: c.env.APP_URL.startsWith('https'), maxAge: SESSION_DAYS * 86400 });
   return user;
