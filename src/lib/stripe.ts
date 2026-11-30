@@ -121,7 +121,7 @@ export async function connectOnboardingUrl(env: Env, owner: User): Promise<{ url
     await env.DB.prepare('UPDATE users SET stripe_account_id = ? WHERE id = ?').bind(acct, owner.id).run();
     await logEvent(env.DB, 'payout.account_created', { user: owner.id, data: { acct, v: 2 } });
   }
-  const link = await v2(env, '/core/account_links', { account: acct, use_case: { type: 'account_onboarding', account_onboarding: { configurations: ['recipient'], refresh_url: `${env.APP_URL}/payout`, return_url: `${env.APP_URL}/payout?done=1` } } });
+  const link = await v2(env, '/core/account_links', { account: acct, use_case: { type: 'account_onboarding', account_onboarding: { refresh_url: `${env.APP_URL}/payout`, return_url: `${env.APP_URL}/payout?done=1` } } });
   return { url: link.url, accountId: acct! };
 }
 
