@@ -33,7 +33,7 @@ export const Layout: FC<LayoutProps> = (p) => {
         <title>Lendo — {p.title}</title>
         <meta name="theme-color" content="#F5F3EE" />
         <meta property="og:site_name" content="Lendo" />
-        <meta property="og:title" content={p.og?.title || 'Lendo · rent things from neighbors'} />
+        <meta property="og:title" content={p.og?.title || 'Lendo'} />
         <meta property="og:description" content={p.og?.desc || 'Rent what you need from people nearby. List your stuff and get paid'} />
         <meta property="og:image" content={p.og?.image || 'https://lendo.co/og.png?v=2'} />
         <meta property="og:type" content="website" />
