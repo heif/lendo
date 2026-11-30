@@ -2,6 +2,7 @@ import { setUserWhere } from '../lib/where';
 import { emailUser, emailOn, validEmail } from '../lib/email';
 import type { MiddlewareHandler } from 'hono';
 // Admin (allowlisted phones only): pricing rules + identification test.
+import { selfMigrate } from '../lib/migrate';
 import { Hono } from 'hono';
 import { logEvent } from '../lib/log';
 import { AdminNav, registerDash } from './admin-dash';
@@ -98,7 +99,13 @@ admin.get('/admin/debug', async (c) => {
   if (twilioBasic(c.env) && c.env.TWILIO_VERIFY_SID) { try { const r = await fetch(`https://verify.twilio.com/v2/Services/${c.env.TWILIO_VERIFY_SID.trim()}`, { headers: { authorization: twilioBasic(c.env)! } }); const j: any = await r.json().catch(() => ({})); twilio = r.status + ' ' + (j.friendly_name || j.message || ''); } catch (e: any) { twilio = 'ERR ' + (e?.message || e); } }
   const tables = (await c.env.DB.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`).all<{ name: string }>()).results.map(r => r.name);
   const mig = await c.env.DB.prepare(`SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1`).first<{ name: string }>().catch(() => null);
-  const out = { twilio_ping: twilio, last_migration: mig?.name ?? null, has_alerts_tables: tables.includes('saved_searches'), claude_ping: ping, settings: Object.fromEntries(rows.map(r => [r.key, r.value])) };
+  /* migrations: run any pending now (same as the 5-min cron; idempotent) and show what's applied + whether key columns exist (11/30) */
+  let migrate_run: unknown; try { migrate_run = { applied_now: await selfMigrate(c.env) }; } catch (e: any) { migrate_run = { error: String(e?.message || e).slice(0, 500) }; }
+  const recent = (await c.env.DB.prepare(`SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 6`).all<{ name: string }>().catch(() => ({ results: [] as { name: string }[] }))).results.map(r => r.name);
+  const cols = async (t: string) => new Set((await c.env.DB.prepare(`PRAGMA table_info(${t})`).all<{ name: string }>().catch(() => ({ results: [] as { name: string }[] }))).results.map(r => r.name));
+  const rc = await cols('rentals'), lc = await cols('listings'), uc = await cols('users');
+  const columns = { 'rentals.time_ok_at (0045)': rc.has('time_ok_at'), 'listings.care (0046)': lc.has('care'), 'rentals.card_fp (0047)': rc.has('card_fp'), 'users.line_type (0047)': uc.has('line_type') };
+  const out = { migrate_run, migrations_newest: recent, columns, twilio_ping: twilio, last_migration: mig?.name ?? null, has_alerts_tables: tables.includes('saved_searches'), claude_ping: ping, settings: Object.fromEntries(rows.map(r => [r.key, r.value])) };
   if (c.req.query('json')) return c.json(out);
   return c.html(<Layout title="Admin · system" user={c.get('user')} back="/admin">
     <div style="padding:0 14px"><AdminNav c={c} path="/admin/debug" /></div>
