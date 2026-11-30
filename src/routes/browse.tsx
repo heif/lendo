@@ -213,21 +213,25 @@ h.addEventListener('touchend',function(e){if(x0===null)return;var dx=e.changedTo
         return (
       <section class="sec irows" style="padding:8px 14px 10px">
         {it.status === 'paused' && it.paused_why === 'notext' && isOwner ? <a class="pill" style="background:var(--orange);color:#fff;text-decoration:none;white-space:nowrap;margin:0 0 8px;display:inline-block" href={smsHref(c.env, 'OK')}>Paused · text OK to Lendo</a> : it.status === 'paused' ? <span class="pill" style="margin:0 0 8px;display:inline-block">paused</span> : it.status === 'review' ? <span class="pill" style="margin:0 0 8px;display:inline-block">Posted · checking the photo</span> : null}
-        <details class="ir">
-          <summary><small>What</small><b class="ir-v">{shortOf(it)} <span class={'ir-gl g' + gr.letter}>{gr.letter}</span></b>{chev}</summary>
-          <div class="ir-x">
-            {shortOf(it) !== it.name ? <p class="ir-full">{nm}</p> : null}
-            {it.description || it.issues ? <p class="ir-p">{it.description || ''}{it.issues ? (it.description ? '\n' : '') + 'Known issues: ' + it.issues : ''}</p> : null}
-            <div class="ir-line"><GradeInfo g={gr.letter} customers={gr.customers} owner={first} cls="inrow" /><span>Condition {gr.letter} · {GRADE_WORD[gr.letter] || ''}{ir?.n ? ` · 👍 ${ir.up || 0} of ${ir.n}` : ''}</span></div>
-            <div class={'askrow' + (isOwner ? ' own-off' : '')}>{isOwner ? <span class="askbtn">Ask</span> : it.status === 'live' ? (it.demo || !u
+        {/* What (Scott, 11/30): opens only when there's more than the one line (full name, description, issues, ratings); else Ask sits under the line */}
+        {(() => { const ask = <div class={'askrow' + (isOwner ? ' own-off' : '')}>{isOwner ? <span class="askbtn">Ask</span> : it.status === 'live' ? (it.demo || !u
               ? <a class="askbtn" href={it.demo ? '#' : '/i/' + it.id + '/ask'} onclick={it.demo ? "event.preventDefault();toast('Demo item — messaging is off')" : undefined}>Ask</a>
               : <details class="askd" ontoggle="if(this.open)this.querySelector('textarea').focus()"><summary class="askbtn">Ask</summary>
                   <form class="askf" method="post" action={'/i/' + it.id + '/ask'} onsubmit={`event.preventDefault();var f=this,b=f.querySelector('button');if(!f.body.value.trim())return;b.disabled=true;fetch(f.action,{method:'POST',body:new FormData(f),headers:{accept:'application/json'}}).then(function(r){return r.json()}).then(function(j){if(!j.rid)throw 0;var d=document.createElement('div');d.className='askok';d.innerHTML='✓ Sent to ${first.replace(/[^\p{L}\p{N} .-]/gu, '')} · <a href="/r/'+j.rid+'">Open chat</a>';f.parentNode.replaceWith(d)}).catch(function(){b.disabled=false;f.submit()})`}>
                     <textarea name="body" rows={1} maxlength={500} placeholder="What comes with it?" required oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea>
                     <button type="submit" aria-label="Send" dangerouslySetInnerHTML={{ __html: SEND_SVG }} />
-                  </form></details>) : <span />}{!isOwner && !it.demo ? <Flag kind="item" target={it.id} back={'/i/' + it.id} user={u} cls="iflag" /> : null}</div>
-          </div>
-        </details>
+                  </form></details>) : <span />}{!isOwner && !it.demo ? <Flag kind="item" target={it.id} back={'/i/' + it.id} user={u} cls="iflag" /> : null}</div>;
+          const more = shortOf(it) !== it.name || !!it.description || !!it.issues || !!ir?.n;
+          return !more ? <div class="ir ir-flat"><small>What</small><b class="ir-v">{shortOf(it)} <span class={'ir-gl g' + gr.letter}>{gr.letter}</span></b>{ask}</div>
+            : <details class="ir">
+                      <summary><small>What</small><b class="ir-v">{shortOf(it)} <span class={'ir-gl g' + gr.letter}>{gr.letter}</span></b>{chev}</summary>
+                      <div class="ir-x">
+                        {shortOf(it) !== it.name ? <p class="ir-full">{nm}</p> : null}
+                        {it.description || it.issues ? <p class="ir-p">{it.description || ''}{it.issues ? (it.description ? '\n' : '') + 'Known issues: ' + it.issues : ''}</p> : null}
+                        <div class="ir-line"><GradeInfo g={gr.letter} customers={gr.customers} owner={first} cls="inrow" /><span>Condition {gr.letter} · {GRADE_WORD[gr.letter] || ''}{ir?.n ? ` · 👍 ${ir.up || 0} of ${ir.n}` : ''}</span></div>
+                        {ask}
+                      </div>
+                    </details>; })()}
         {/* Who (Scott, 11/30): the one line says it all (name · stars · rentals · listed) and links to the profile; it only opens when there's more to say (a review) */}
         {(() => { const av = <span class="ir-av">{owner.photo_key ? <img src={'/p/' + owner.photo_key} alt="" /> : (owner.name || '?').charAt(0).toUpperCase()}</span>;
           const line = [rate, rep.rentals ? `${rep.rentals} rental${rep.rentals === 1 ? '' : 's'}` : '', rep.listed ? `${rep.listed} listed` : ''].filter(Boolean).join(' · ');

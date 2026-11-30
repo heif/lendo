@@ -1307,3 +1307,6 @@ body:has(.rentbar) .promo.pu{display:none!important}
 .irows a.ir-link{display:block;position:relative;background:#fff;border-radius:14px;margin:0 0 8px;border:2px solid transparent;padding:9px 40px 9px 14px;color:inherit;text-decoration:none}
 .irows a.ir-link small{display:block;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#8A958E}
 .irows .ir-go{position:absolute;right:18px;top:50%;width:11px;height:11px;border-right:3.2px solid var(--ink);border-bottom:3.2px solid var(--ink);border-radius:1px;transform:translateY(-50%) rotate(-45deg)}
+.irows .ir-flat{background:#fff;border-radius:14px;margin:0 0 8px;padding:9px 14px 6px}
+.irows .ir-flat>small{display:block;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#8A958E}
+.irows .ir-flat .askrow{margin-top:2px}.irows .ir-flat .askbtn{margin-top:0!important;padding:2px 0!important}
