@@ -212,6 +212,9 @@ export async function rate(env: Env, r: Rental, by: User, stars: number, review:
 
 // relay a chat message to the other party by text
 export async function relay(env: Env, r: Rental, from: User, body: string, via: 'web' | 'text') {
+  /* the same words from the same person in the last 2 min = a repeat delivery (webhook retry, double tap): never relay twice (Scott, 11/30) */
+  const dup = await env.DB.prepare(`SELECT 1 FROM messages WHERE rental_id = ? AND sender_id = ? AND body = ? AND created_at > ? LIMIT 1`).bind(r.id, from.id, body, now() - 120e3).first().catch(() => null);
+  if (dup) { await logEvent(env.DB, 'relay.dup', { user: from.id, rental: r.id, data: { via } }); return; }
   await addMessage(env, r.id, from.id, body, via);
   const toId = from.id === r.owner_id ? r.renter_id : r.owner_id;
   const to = (await userById(env.DB, toId))!;
