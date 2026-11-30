@@ -1,3 +1,4 @@
+import { heart } from '../lib/icons';
 import { EMOJI_JSON } from '../lib/emoji';
 import { shortOf } from '../lib/shortname';
 import { pickStrip, tickerOn, cityAt } from '../lib/strips';
@@ -298,7 +299,7 @@ h.addEventListener('touchend',function(e){if(x0===null)return;var dx=e.changedTo
       {it.demo ? <div class="flash" id="demoNote" hidden style="margin:0 16px 90px">This one’s a demo — Iowa City is a preview of what a Lendo neighborhood looks like full. Nothing gets charged. <a href="/list">List your real stuff →</a></div> : null}
       {!isOwner && it.status === 'live' ? (
         <div class="rentbar">
-          {u ? <form method="post" action={'/i/' + it.id + '/save'}><button class="btn" type="submit" aria-label={saved ? 'Unsave' : 'Save'}>{saved ? '♥' : '♡'}</button></form> : null}
+          {u ? <form method="post" action={'/i/' + it.id + '/save'}><button class="saveh" type="submit" aria-label={saved ? 'Unsave' : 'Save'} dangerouslySetInnerHTML={{ __html: heart(!!saved) }} /></form> : null}
           {it.demo ? <button class="btn pri" style="flex:1" id="rentBtn" type="button" onclick="document.getElementById('demoNote').hidden=false;this.textContent='DEMO LISTING'">RENT IT</button> : <button class="btn pri" style="flex:1" id="rentBtn" disabled form="rentForm" type="submit">{it.price_cents === 0 ? 'PICK DAYS TO BORROW' : 'PICK DAYS TO RENT'}</button>}
         </div>
       ) : isOwner ? <div class="rentbar"><button class="btn pri own-off" style="flex:1" id="rentBtn" type="button" disabled>{it.price_cents === 0 ? 'PICK DAYS TO BORROW' : 'PICK DAYS TO RENT'}</button><a class="btn" href={'/listings/' + it.id + '/edit'} style="flex:none;padding:0 20px">Edit</a></div> : null}
@@ -385,7 +386,7 @@ browse.get('/saved', async (c) => {
       <div class="itemgrid">
         {rows.results.length ? rows.results.map(it => (
           <a class="itemcard" href={'/i/' + it.id}>{ph[it.id] ? <img src={'/c/' + ph[it.id]} data-trim="1" alt="" /> : <div class="ph">no photo</div>}<div class="b"><div class="pr">{money(it.price_cents)}<span style="font-size:11px;font-weight:700">/day</span></div><div class="nm">{it.name}</div></div></a>
-        )) : <div class="hint" style="grid-column:1/-1;padding:4px 16px 24px">None yet · tap ♡ on an item</div>}
+        )) : <div class="hint" style="grid-column:1/-1;padding:4px 16px 24px">None yet · tap the heart on an item</div>}
       </div>
     </Layout>
   );

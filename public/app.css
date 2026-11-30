@@ -1310,3 +1310,7 @@ body:has(.rentbar) .promo.pu{display:none!important}
 .irows .ir-flat{background:#fff;border-radius:14px;margin:0 0 8px;padding:9px 14px 6px}
 .irows .ir-flat>small{display:block;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#8A958E}
 .irows .ir-flat .askrow{margin-top:2px}.irows .ir-flat .askbtn{margin-top:0!important;padding:2px 0!important}
+
+/* save heart without a box (Scott, 11/30) */
+.saveh{flex:none;width:52px;height:54px;display:grid;place-items:center;background:none;border:0;padding:0;cursor:pointer}
+.saveh:active svg{transform:scale(.88)}
