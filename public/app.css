@@ -1298,3 +1298,7 @@ body:has(.rentbar) .promo.pu{display:none!important}
 .rcard .rlist li.now span{color:var(--ink)}
 .rcard .rlist li:not(.done):not(.now) span{color:#8C958E}
 .rlist .rwho{color:inherit;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;cursor:pointer}
+
+/* Cancel request: small, two lines, far right of the current step (Scott, 11/30) */
+.rcard .rlist li>div{flex:1}
+.rlist .rcx{flex:none;margin-left:auto;align-self:center;background:none;border:0;padding:0 0 0 10px;font:inherit;font-size:12px;font-weight:800;line-height:1.15;color:#6F7A72;text-align:right;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
