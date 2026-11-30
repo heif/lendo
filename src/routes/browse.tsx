@@ -439,7 +439,7 @@ export const personPage = async (c: Ctx, uid: string) => {
           {saved ? <i hidden data-lh="nod"></i> : null}
           <div class="pfband">{nItems ? `${nItems} thing${nItems === 1 ? '' : 's'} to rent` : 'Nothing listed yet'}</div>
           {nItems ? <div class="pfbody">
-            {nItems > 1 ? <div class="psort" id="psort" role="group" aria-label="Sort">{[['new', 'Newest'], ['price', 'Price'], ['az', 'A–Z'], ['rented', 'Most rented'], ...(me && items.results.some(r => r.status !== 'live') ? [['paused', 'Paused']] : [])].map(([k, t], i) => <button type="button" data-s={k} class={i === 0 ? 'on' : ''}>{t}</button>)}</div> : null}
+            {nItems > 6 ? <div class="psort" id="psort" role="group" aria-label="Sort">{[['new', 'Newest'], ['price', 'Price'], ['az', 'A–Z'], ['rented', 'Most rented'], ...(me && items.results.some(r => r.status !== 'live') ? [['paused', 'Paused']] : [])].map(([k, t], i) => <button type="button" data-s={k} class={i === 0 ? 'on' : ''}>{t}</button>)}</div> : null}
             <div class="pgrid" id="pgrid">
             {items.results.map(it => (
               <a class={'pitem' + (it.id === just ? ' just' : '') + (me && it.status !== 'live' ? ' off' : '')} href={'/i/' + it.id} data-t={String(it.created_at)} data-p={String(it.price_cents)} data-n={it.name.toLowerCase()} data-r={String(rentN[it.id] || 0)} data-off={me && it.status !== 'live' ? '1' : '0'}>
@@ -453,7 +453,7 @@ export const personPage = async (c: Ctx, uid: string) => {
               </a>
             ))}
           </div>
-          {nItems > 1 ? raw(`<script>(function(){var g=document.getElementById('pgrid'),bar=document.getElementById('psort');if(!g||!bar)return;var K='lendo_psort',dir={price:-1};
+          {nItems > 6 ? raw(`<script>(function(){var g=document.getElementById('pgrid'),bar=document.getElementById('psort');if(!g||!bar)return;var K='lendo_psort',dir={price:-1};
 function go(k){var L=[].slice.call(g.children),f={new:function(a,b){return b.dataset.t-a.dataset.t},price:function(a,b){return dir.price*(a.dataset.p-b.dataset.p)||b.dataset.t-a.dataset.t},az:function(a,b){return a.dataset.n<b.dataset.n?-1:a.dataset.n>b.dataset.n?1:0},rented:function(a,b){return b.dataset.r-a.dataset.r||b.dataset.t-a.dataset.t},paused:function(a,b){return b.dataset.off-a.dataset.off||b.dataset.t-a.dataset.t}}[k];if(!f)return;L.sort(f).forEach(function(x){g.appendChild(x)});
 [].forEach.call(bar.children,function(b){b.classList.toggle('on',b.dataset.s===k);if(b.dataset.s==='price')b.textContent='Price '+(dir.price<0?'↓':'↑')});try{localStorage.setItem(K,k+(k==='price'?':'+dir.price:''))}catch(e){}}
 bar.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var k=b.dataset.s;if(k==='price'&&b.classList.contains('on'))dir.price=-dir.price;go(k)});
