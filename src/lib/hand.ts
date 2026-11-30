@@ -43,3 +43,10 @@ export function hand(): string {
 export function handStill(px = 20): string {
   return `<span class="lhs" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 130" width="${Math.round(px * 128 / 130)}" height="${px}" style="overflow:visible">${palm(true)}</svg></span>`;
 }
+
+/** The hand mid-wave (open, tilted, motion lines), self-contained: the favicon (public/favicon.svg). */
+export function handWaveSvg(): string {
+  /* thicker line and no motion lines so it reads at 16px */
+  const g = palm(true).replace(/ transform="translate\(\d+(\.\d+)? \d+(\.\d+)?\) scale\(1 \.3\) translate\([^)]*\)"/g, '').replace(' transform="rotate(-38 44 94)"', '').replace(/stroke-width="7"/g, 'stroke-width="8.5"');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 0 112 132"><g transform="rotate(-10 64 124)">${g}</g></svg>`;
+}
