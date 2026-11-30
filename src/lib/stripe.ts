@@ -107,6 +107,9 @@ async function v2(env: Env, path: string, body?: unknown): Promise<any> {
 export async function connectOnboardingUrl(env: Env, owner: User): Promise<{ url: string; accountId: string } | null> {
   if (!env.STRIPE_SECRET_KEY) return null;
   let acct = owner.stripe_account_id;
+  /* Stripe asks every account for a website or product description; owners have none → fill it with their Lendo profile so they never see the question (Scott, 11/30) */
+  const profile = { business_url: (owner as any).handle ? `${env.APP_URL}/${(owner as any).handle}` : env.APP_URL, product_description: 'Rents out their own personal items (tools, gear, household things) to neighbors through Lendo (lendo.co), a peer-to-peer rental marketplace. Paid by Lendo per rental.' };
+  if (acct) { try { await v2(env, `/core/accounts/${acct}`, { defaults: { profile } }); } catch (e) { await logErr(env.DB, 'payout profile update', e, { user: owner.id }); } }
   if (!acct) {
     const a = await v2(env, '/core/accounts', {
       ...(owner.email ? { contact_email: owner.email } : {}),
@@ -114,7 +117,7 @@ export async function connectOnboardingUrl(env: Env, owner: User): Promise<{ url
       dashboard: 'express',
       identity: { country: 'us', entity_type: 'individual' },
       configuration: { recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } } },
-      defaults: { responsibilities: { fees_collector: 'application', losses_collector: 'application' } },
+      defaults: { responsibilities: { fees_collector: 'application', losses_collector: 'application' }, profile },
       metadata: { user_id: owner.id },
     });
     acct = a.id as string;
