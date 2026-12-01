@@ -443,13 +443,19 @@ a.forEach(function(x){var i=document.createElement('img');i.src=x.thumb||x.src;i
             {/* weekly is automatic (weekDefault: 30% off 7 days, whole dollars); shown so the owner sees it (Scott, 11/28) */}
             <p class="prweek" id="prWeek" hidden={it.price_cents === 0}><b>{money(weekDefault(it.price_cents))}</b>/week · set automatically, 30% off 7 days</p>
             <script dangerouslySetInnerHTML={{ __html: `(function(){var w=document.querySelector('.prset');if(!w)return;var MIN=+w.dataset.min||1,i=w.querySelector('input'),b=w.querySelector('b'),t;
-function set(v){v=Math.max(0,Math.round(v));if(v>0&&v<MIN)v=v<+i.value?0:MIN;i.value=v;b.textContent='$'+v;var z=document.getElementById('zeroNote');if(z)z.hidden=v!==0;var wk=document.getElementById('prWeek');if(wk){wk.hidden=v===0;wk.firstChild.textContent='$'+Math.round(v*100*7*.7/100)}}
+function set(v){v=Math.max(0,Math.round(v));if(v>0&&v<MIN)v=v<+i.value?0:MIN;i.value=v;b.textContent='$'+v;var z=document.getElementById('zeroNote');if(z){if(v!==0)z.dataset.ok='';z.hidden=v!==0}var wk=document.getElementById('prWeek');if(wk){wk.hidden=v===0;wk.firstChild.textContent='$'+Math.round(v*100*7*.7/100)}}
 function step(d){set(+i.value+d*(+i.value>=50?5:1))}
 w.addEventListener('click',function(e){var x=e.target.closest('button');if(x)step(+x.dataset.d)});
+var zn=document.getElementById('zeroNote');if(zn)zn.addEventListener('click',function(e){var x=e.target.closest('[data-z]');if(!x)return;if(x.dataset.z==='yes')zn.dataset.ok='1';else set(MIN)});
 w.addEventListener('pointerdown',function(e){var x=e.target.closest('button');if(!x)return;t=setTimeout(function r(){step(+x.dataset.d);t=setTimeout(r,90)},450)});
 ['pointerup','pointerleave','pointercancel'].forEach(function(k){w.addEventListener(k,function(){clearTimeout(t)})});})()` }} /></div>
         </div>
-        <p class="hint zero-note" id="zeroNote" hidden={it.price_cents !== 0}><b>Free to borrow</b> · no fee · no card hold, so no cover if it comes back damaged</p>
+        {/* $0 = "Lend it free?" (Scott, 12/1, option B): Yes, free / Set a price. Already-free items open on the settled line */}
+        <div class="zero-note" id="zeroNote" hidden={it.price_cents !== 0} data-ok={it.price_cents === 0 ? '1' : ''}>
+          <div class="zero-q"><b>Lend it free?</b><p class="hint">No card hold, so no cover if it comes back damaged</p>
+            <div class="zero-btns"><button type="button" class="btn pri" data-z="yes">Yes, free</button><button type="button" class="btn" data-z="price">Set a price</button></div></div>
+          <p class="hint zero-ok"><b>Free to borrow</b> · no fee · no card hold, so no cover if it comes back damaged</p>
+        </div>
         <div class="field"><span>Condition</span>
           {gr.customers ? <div class="row" style="gap:10px;margin-top:4px"><Grade g={gr.letter} /><span class="hint">{GRADE_WORD[gr.letter]} · set by customers now (average of yours + {gr.customers} customer grade{gr.customers === 1 ? '' : 's'})</span></div>
             : <div class="grdpick" style="margin-top:4px">{GRADES.map(g => <label><input type="radio" name="grade" value={g} checked={g === gr.letter} /><Grade g={g} /></label>)}</div>}

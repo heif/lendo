@@ -1206,6 +1206,8 @@ input.otp{font-size:52px!important;padding:14px 0 14px .5em;border-radius:18px;m
 .radd-h{margin:0;font-size:15px;font-weight:900;color:var(--ink)}
 .radd-l a{border:2px solid var(--ink)}
 .zero-note{margin:6px 0 0;font-size:14px;color:#5A6A60}.zero-note b{color:var(--ink)}
+.zero-q>b{display:block;font-size:20px;line-height:1.2}.zero-q .hint{margin:2px 0 8px}.zero-btns{display:flex;gap:8px}.zero-btns .btn{flex:1;min-height:44px}
+.zero-note[data-ok="1"] .zero-q,.zero-note:not([data-ok="1"]) .zero-ok{display:none}.zero-ok{margin:0}
 /* edit page price setter = the listing flow's −/+ tag (Scott, 11/27) */
 .prweek{margin:10px 0 0;font-size:14px;color:var(--ink2)}.prweek b{color:var(--ink);font-size:17px;font-weight:900}
 .prset{display:flex;align-items:center;gap:14px;margin-top:6px}
