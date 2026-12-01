@@ -1,3 +1,4 @@
+import { PIN_I, CLOCK_I, LOCK_I, CAL_I } from '../lib/icons';
 import { sendInvites } from '../lib/invite';
 import { backLine } from '../lib/shortname';
 import { confirmTime, rentalIcs, spotOf } from '../lib/handoff';
@@ -181,19 +182,26 @@ rentals.get('/r/:id', requireUser, async (c) => {
             : r.time_ok_at ? '✓ you confirmed the time' : r.time_ask ? `you asked for ${fmtHM(r.time_ask)} · waiting for ${nm}` : <button type="submit" form="timeOkForm" class="btn sm pri" style="margin:4px 0">Confirm {fmtHM(r.pickup_time)}</button>;
           const cal = stage === 1 && r.pickup_time ? <a href={`/r/${r.id}/cal.ics`} style="color:inherit">Add to calendar</a> : null;
           /* details: short neighbors share a line with " · ", longer ones get their own line (Scott, 11/29) */
-          const sep = (xs: any[]) => { const ys = xs.filter(Boolean), len = (x: any) => typeof x === 'string' ? x.length : 12; let run = 0;
-            return ys.flatMap((x, k) => { if (!k) { run = len(x); return [x]; } if (run + len(x) <= 34) { run += 3 + len(x); return [' · ', x]; } run = len(x); return [<br />, x]; }); };
+          const sep = (xs: any[]) => { const ys = xs.filter(Boolean), len = (x: any) => typeof x === 'string' ? x.length : 99; /* elements (icon rows, buttons) always get their own line */ let run = 0;
+            return ys.flatMap((x, k) => { if (!k || typeof x !== 'string' || typeof ys[k - 1] !== 'string') { run = len(x); return [x]; } if (run + len(x) <= 34) { run += 3 + len(x); return [' · ', x]; } run = len(x); return [<br />, x]; }); };
           /* every done step carries when it happened (events log; columns where they exist) */
           const at = (t?: number | null) => t ? <em class="rts">{fmtStamp(t)}</em> : null;
           const T = [r.held_at || r.created_at, ev['rental.confirmed'], r.promise_at, ev['rental.picked_up'], r.returned_at || ev['rental.returned']];
           const who = <u class="rwho" onclick={`location.href='${(other as any).handle ? '/' + (other as any).handle : '/u/' + other.id}'`}>{nm}</u>;
+          /* pickup/return details: one icon per kind of thing — place · time · hold · calendar (Scott, 12/1, option 1 + 3's button) */
+          const ic = (svg: string, x: any, grey?: boolean) => x ? <span class={'rli' + (grey ? ' g' : '')}><em class="rlic" dangerouslySetInnerHTML={{ __html: svg }} /><em class="rlt">{x}</em></span> : null;
+          const place = spot ? <>{spot}{chg ? <> · {chg}</> : null}</> : chg;
+          const retBtn = stage === 2 && !r.return_time ? <button type="button" class="rbtn" onclick={`var i=document.querySelector('.rdock input[name=body]');if(i){i.value='What time works to return it ${dayWord(backDay(r.end_day), it.lng)}? ';i.focus();i.scrollIntoView({block:'center'})}`}>Set return time with {nm}</button> : null;
+          const tm = (x: any) => x && typeof x !== 'string' ? x : ic(CLOCK_I, x); /* a button stands on its own, no icon */
+          const hold = (x: string | null) => ic(LOCK_I, x && x.replace(/^✓ /, ''), true);
+          const pickRows = (all: boolean) => all ? [tm(conf || how), ic(PIN_I, place), hold(pickNote), ic(CAL_I, cal)] : [tm(conf), hold(pickNote), ic(CAL_I, cal)];
           const S: [any, any[]][] = [
             [isOwner ? <>{who} asked</> : <>You asked {who}</>, stage === 0 ? [isOwner ? `you’d earn ${earn} after ${c.env.FEE_PCT}% fee` : `${tot} held on your card (not a charge)`] : []],
             [stage === 0 ? (isOwner ? 'Say YES or NO' : <>Waiting for {nm}’s YES <em class="rts">(no charge until then)</em></>) : (isOwner ? 'You said YES' : `${nm} said YES`), stage >= 1 ? [isOwner ? `you earn ${earn}` : `you paid ${tot}` + (comboN > 1 ? ` · one charge for ${comboN} items` : '')] : []],
             [signed ? (isOwner ? `${nm} signed Lendo Promise` : 'You signed Lendo Promise') : isOwner ? `${nm}’s Lendo Promise` : `Sign Lendo Promise to ${nm}`,
               []],
-            [stage > 2 || r.status === 'picked_up' ? 'Picked up' : 'Pickup ' + dayWord(r.start_day, it.lng) + timeWord(r.pickup_time), stage === 1 && (!promNow || isOwner) ? [conf, spot, chg, how, pickNote, cal] : stage === 1 ? [conf, pickNote, cal] : [pickNote]],
-            [stage === 3 ? 'Returned' : 'Return ' + dayWord(backDay(r.end_day), it.lng) + timeWord(r.return_time || r.pickup_time), stage === 2 ? [spot, chg, how, retNote] : [retNote]],
+            [stage > 2 || r.status === 'picked_up' ? 'Picked up' : 'Pickup ' + dayWord(r.start_day, it.lng) + timeWord(r.pickup_time), stage === 1 ? pickRows(!promNow || isOwner) : [hold(pickNote)]],
+            [stage === 3 ? 'Returned' : 'Return ' + dayWord(backDay(r.end_day), it.lng) + timeWord(r.return_time || r.pickup_time), stage === 2 ? [ic(PIN_I, place), r.return_time ? null : retBtn, hold(retNote)] : [hold(retNote)]],
           ];
           /* the Promise is the customer's step: the owner never waits on it or sees it until it's signed (Scott, 11/30) */
           const now = stage === 0 ? 1 : promNow && !isOwner ? 2 : stage === 1 ? 3 : stage === 2 ? 4 : 5;

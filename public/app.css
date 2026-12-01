@@ -1357,3 +1357,21 @@ body:has(.rentbar) .promo.pu{display:none!important}
 .rt-why{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.rt-why[hidden]{display:none}
 .rt-why button{padding:12px 16px;border-radius:14px;border:2.5px solid #DAD6CC;background:#fff;font:inherit;font-size:16px;font-weight:800;color:var(--ink);cursor:pointer}
 .rt-why button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+
+/* step detail rows with icons (Scott, 12/1) */
+.rlist .rli{display:flex;align-items:flex-start;gap:8px;padding:2px 0;color:var(--ink)}
+.rlist .rli>i{flex:none;display:block;width:18px;height:18px;margin-top:0}
+.rlist .rli>i svg{display:block}
+.rlist .rli.g{color:#6F7A72}
+.rlist li:not(.done):not(.now) .rli{color:#8C958E}
+.rlist .rbtn{display:inline-block;margin:6px 0 4px;padding:9px 16px;border-radius:999px;background:var(--orange);color:#fff;font:inherit;font-size:15px;font-weight:900;border:2.5px solid var(--ink);box-shadow:0 3px 0 var(--ink);cursor:pointer}
+.rlist .rbtn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+
+.rcard .rlist span.rli{display:flex;align-items:flex-start;gap:8px;margin:0;padding:2px 0;font-size:14px;line-height:1.25;font-weight:700}
+.rcard .rlist .rli em{font-style:normal;margin:0}
+.rcard .rlist .rlic{flex:none;width:18px;height:18px;display:block;margin-top:-1px!important}
+.rcard .rlist .rlic svg{display:block;width:18px;height:18px}
+.rcard .rlist .rlt{min-width:0}
+.rcard .rlist li.now span.rli{color:var(--ink)}.rcard .rlist li.now span.rli.g,.rcard .rlist li.done span.rli.g{color:#6F7A72}
+.rcard .rlist li:not(.done):not(.now) span.rli{color:#8C958E}
+.rcard .rlist .rbtn,.rcard .rlist button.btn{text-decoration:none!important}

@@ -5,3 +5,11 @@ export const X_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidde
 
 /* save heart (Scott, 11/30): pointy, thick ink outline; orange inside when saved; no box */
 export const heart = (on: boolean) => `<svg width="34" height="34" viewBox="0 0 24 24" fill="${on ? '#FF4F00' : 'none'}" stroke="#1E3A2B" stroke-width="3.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20 4.6 12.6a4.4 4.4 0 0 1 6.2-6.2L12 7.6l1.2-1.2a4.4 4.4 0 0 1 6.2 6.2z"/></svg>`;
+
+/* detail-line icons (Scott, 12/1): place · time · hold · calendar — chunky, ink, 18px; same shapes as public/i/*.png for emails */
+const I = (d: string) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const PIN_I = I('<path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.3"/>');
+export const CLOCK_I = I('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>');
+export const LOCK_I = I('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>');
+export const CAL_I = I('<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>');
+export const CARD_I = I('<rect x="3.5" y="6" width="17" height="12.5" rx="2"/><path d="M3.5 10.5h17"/>');
