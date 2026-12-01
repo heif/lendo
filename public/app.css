@@ -1377,3 +1377,6 @@ body:has(.rentbar) .promo.pu{display:none!important}
 .rcard .rlist li.now span.rli{color:var(--ink)}.rcard .rlist li.now span.rli.g,.rcard .rlist li.done span.rli.g{color:#6F7A72}
 .rcard .rlist li:not(.done):not(.now) span.rli{color:#8C958E}
 .rcard .rlist .rbtn,.rcard .rlist button.btn{text-decoration:none!important}
+
+/* /payout: Lendo balance + cash-out (12/1) */
+.pay-h{margin:0 0 6px;font-size:24px;font-weight:900;letter-spacing:-.02em}.pay-amt{font-size:44px;font-weight:900;letter-spacing:-.03em;line-height:1;margin:0 0 12px}

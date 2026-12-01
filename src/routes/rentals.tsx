@@ -21,7 +21,7 @@ import { createFlag, Flag, FLAGGABLE, type FlagKind } from '../lib/flags';
 import { requireUser } from '../lib/auth';
 import { addMessage, busyDays, firstPhotos, listingById, photosFor, rentalById, userById } from '../lib/db';
 import { id, money, now, daysBetween, dayStr, addDays, fmtRange, rentFor, firstName, fmtDay, backDay } from '../lib/util';
-import { cardSetupUrl, createCheckout, connectOnboardingUrl, flushPendingPayouts, payoutsReady, payoutWaiting, stripe } from '../lib/stripe';
+import { cardSetupUrl, cashOut, cashQuote, CASH_FEE_CENTS, CASH_FREE_CENTS, createCheckout, connectOnboardingUrl, flushPendingPayouts, payoutsReady, payoutWaiting, stripe } from '../lib/stripe';
 import { HIGH_CENTS, holdFor } from '../lib/value';
 import { canOpen, claimFor, isOpen, openClaim } from '../lib/claims';
 import { lateInfo, lateWaived } from '../lib/late';
@@ -750,28 +750,48 @@ rentals.post('/inbox', requireUser, async (c) => {
   return c.redirect('/inbox#end');
 });
 
-// ---------- Owner payouts (Stripe Connect Express) ----------
+// ---------- Owner balance + cash-out (Stripe Connect Express) ----------
+// Rent sits in the owner's Lendo balance; they cash out here: 1 free per quarter, $200+ always free, else $2 (cashQuote / cashOut in stripe.ts)
 rentals.get('/payout', requireUser, async (c) => {
   const u = c.get('user')!;
   const s = stripe(c.env);
   let connected = false, detail = '';
   if (s && u.stripe_account_id) {
-    try { connected = await payoutsReady(c.env, u.stripe_account_id); detail = connected ? 'Payouts on.' : 'Setup not finished yet.'; } catch { detail = 'Could not reach Stripe.'; }
-    if (connected && (c.req.query('done') || (await payoutWaiting(c.env, u.id)) > 0)) { const n = await flushPendingPayouts(c.env, u); if (n) detail += ` Sent ${n} pending payout${n === 1 ? '' : 's'}.`; }
+    try { connected = await payoutsReady(c.env, u.stripe_account_id); detail = connected ? '' : 'Setup not finished yet'; } catch { detail = 'Could not reach Stripe'; }
+    if (connected) await flushPendingPayouts(c.env, u).catch(() => 0); /* claim payouts owed from before they connected */
   }
-  const pending = { s: await payoutWaiting(c.env, u.id) };
-  const canSetup = !!u.stripe_account_id || pending.s > 0 || !!c.req.query('w'); /* only when money is waiting; ?w=1 = a texted link that says money is waiting (e.g. the $10 promo cash) */
+  const q = await cashQuote(c.env, u);
+  const canSetup = !!u.stripe_account_id || q.ready + q.later > 0 || !!c.req.query('w'); /* only when money is waiting; ?w=1 = a texted link that says money is waiting (e.g. the $10 promo cash) */
+  const sent = Number(c.req.query('sent') || 0), fee = Number(c.req.query('fee') || 0);
+  const feeLine = q.ready >= CASH_FREE_CENTS ? `Free · cash-outs of ${money(CASH_FREE_CENTS)} or more are always free`
+    : q.freeLeft ? `Free · 1 free cash-out every 3 months, ${money(CASH_FREE_CENTS)}+ always free`
+    : `${money(CASH_FEE_CENTS)} fee · free again next quarter, or wait until you have ${money(CASH_FREE_CENTS)}`;
   return c.html(
     <Layout title="Get paid" user={u}>
       <section class="sec" style="border-bottom:0">
-        <h2 style="margin:0 0 12px;font-size:24px;font-weight:900;letter-spacing:-.02em">Where should your money go?</h2>
-        {pending?.s ? <div class="flash" style="margin:0 0 12px">{money(pending.s)} waiting to be paid out.</div> : null}
-        {!s ? <div class="flash err" style="margin:0 0 12px">Stripe isn't configured on this server yet.</div> : !canSetup ? <p class="hint" style="font-size:15px">Nothing to pay out yet · when someone rents your stuff, Lendo texts you a link to add a debit card or bank</p> : connected ? <div class="flash" style="margin:0 0 12px">✓ Connected. {detail}</div> : (
-          <form method="post" action="/payout"><button class="btn pri full" type="submit">{u.stripe_account_id ? 'Finish setup' : 'Add a debit card or bank'}</button><p class="hint">~2 min with Stripe, Lendo's payments partner · it asks for your birthday, address and last 4 of your SSN (the law requires it to pay you) · no business needed</p>{detail ? <p class="hint">{detail}</p> : null}</form>
-        )}
+        {sent ? <div class="flash" style="margin:0 0 12px">✓ {money(sent)} on its way to your bank{fee ? ` · ${money(fee)} fee` : ''} · usually about 2 business days</div> : null}
+        {!s ? <div class="flash err" style="margin:0 0 12px">Stripe isn't configured on this server yet.</div>
+          : !canSetup ? <><h2 class="pay-h">Your Lendo balance</h2><p class="hint" style="font-size:15px">Nothing to pay out yet · when someone rents your stuff, Lendo texts you a link to add a debit card or bank</p></>
+          : connected ? <>
+            <h2 class="pay-h">Your Lendo balance</h2>
+            <div class="pay-amt">{money(q.ready)}</div>
+            {q.ready > q.fee ? <form method="post" action="/payout/cash"><button class="btn pri full" type="submit">Cash out {money(q.ready - q.fee)}</button><p class="hint">{feeLine}</p></form>
+              : q.ready > 0 ? <p class="hint">{feeLine}</p> : sent ? null : <p class="hint">Nothing ready to cash out yet</p>}
+            {q.later ? <p class="hint">{money(q.later)} more on the way · ready after {q.newOwner ? 'the item comes back' : 'pickup'}</p> : null}
+          </> : <>
+            <h2 class="pay-h">Where should your money go?</h2>
+            {q.ready + q.later ? <div class="flash" style="margin:0 0 12px">{money(q.ready + q.later)} waiting for you</div> : null}
+            <form method="post" action="/payout"><button class="btn pri full" type="submit">{u.stripe_account_id ? 'Finish setup' : 'Add a debit card or bank'}</button><p class="hint">~2 min with Stripe, Lendo's payments partner · it asks for your birthday, address and last 4 of your SSN (the law requires it to pay you) · no business needed</p>{detail ? <p class="hint">{detail}</p> : null}</form>
+          </>}
       </section>
     </Layout>
   );
+});
+rentals.post('/payout/cash', requireUser, async (c) => {
+  const u = c.get('user')!;
+  if (!u.stripe_account_id || !(await payoutsReady(c.env, u.stripe_account_id).catch(() => false))) return c.redirect('/payout');
+  const out = await cashOut(c.env, u);
+  return c.redirect(out ? `/payout?sent=${out.sent}&fee=${out.fee}` : '/payout');
 });
 rentals.post('/payout', requireUser, async (c) => {
   const u = c.get('user')!;

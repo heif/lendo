@@ -8,7 +8,7 @@ import { addMessage, busyDays, listingById, rentalById, setRentalStatus, userByI
 import { textUser } from './blooio';
 import { emailRequest } from './email';
 import { cutoutUrl } from './cutout';
-import { captureRental, payoutRental, placeDeposit, refundPart, releaseDeposit, releaseHold } from './stripe';
+import { captureRental, placeDeposit, refundPart, releaseDeposit, releaseHold } from './stripe';
 import { payoutOf, quote } from './money';
 import { backDay, firstName, fmtDay, fmtRange, localToday, money, now } from './util';
 
@@ -157,7 +157,7 @@ export async function customerCancel(env: Env, r: Rental): Promise<'released' | 
   await setRentalStatus(env.DB, r.id, 'canceled', { late_cancel: 1, rent_cents: keepRent, tax_cents: keepTax, fee_cents: ownerFee, payout_cents: legacy ? null : keep, total_cents: charged });
   const fresh = (await rentalById(env.DB, r.id))!;
   await addMessage(env, r.id, null, `${firstName(renter.name)} canceled after the yes · ${money(refund)} refunded · ${firstName(owner.name)} keeps ${money(keep)}`, 'system');
-  try { await payoutRental(env, fresh, owner); } catch (e) { await logErr(env.DB, 'late cancel payout failed', e, { rental: r.id }); }
+  /* the owner's half sits in their Lendo balance until they cash out (/payout, 12/1) */
   await textUser(env, owner, `${firstName(renter.name)} canceled the ${shortOf(listing)} rental — you keep ${money(keep)}`, 'money', r.id);
   await sendInvites(env, r, 'CANCEL'); /* takes the pickup and return off both calendars, if invites went out */
   await textUser(env, renter, `Canceled. ${money(refund)} back to your card (half, since ${firstName(owner.name)} had already said yes)`, 'money', r.id);
@@ -174,7 +174,8 @@ export async function pickedUp(env: Env, r: Rental, photoKey: string | null) {
   await payoutAsk(env, r).catch(e => logErr(env.DB, 'payout ask', e, { rental: r.id })); /* backstop: never asked yet (no time reply, no SKIP) */
   await addMessage(env, r.id, null, photoKey ? `${firstName(owner.name)} took the pickup photo · time-stamped, you both have it` : `Picked up`, 'system');
   await textUser(env, renter, `${firstName(owner.name)} marked the ${shortOf(listing)} as picked up · back ${fmtDay(backDay(r.end_day))}${r.return_time || r.pickup_time ? ' ' + hm12(r.return_time || r.pickup_time!) : ''} · ${GOT_ASK}`, 'pickup', r.id);
-  try { if (await payoutRental(env, r, owner)) await textUser(env, owner, `${money(payoutOf(r))} is on its way to your account`, 'money', r.id); } catch (e) { await logErr(env.DB, 'payout failed', e, { rental: r.id }); }
+  /* rent goes to the owner's Lendo balance; they cash out at /payout (Scott's 11/25 rule, 12/1). Not connected yet → payoutAsk above already asked */
+  if (owner.stripe_account_id && payoutOf(r) > 0) await textUser(env, owner, `${money(payoutOf(r))} added to your Lendo balance · cash out: ${env.APP_URL}/payout`, 'money', r.id).catch(e => logErr(env.DB, 'balance text', e, { rental: r.id }));
   return true;
 }
 

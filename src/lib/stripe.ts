@@ -67,23 +67,72 @@ export async function captureRental(env: Env, rental: Rental): Promise<'captured
 /* Owner transfers are tied to the customer's charge (source_transaction), 12/1: without it a transfer needs Lendo's AVAILABLE
    balance, and card money sits pending ~2 days → "insufficient available funds" at pickup. With it, Stripe sends the transfer
    now and it lands when that charge's money settles. Keys end in _src: earlier keys may hold the cached insufficient-funds error. */
-async function chargeOf(s: Stripe, pi: string | null | undefined): Promise<string | null> {
+async function chargeOf(s: Stripe, pi: string | null | undefined): Promise<{ id: string; room: number } | null> {
   if (!pi) return null;
-  try { const p = await s.paymentIntents.retrieve(pi); return (typeof p.latest_charge === 'string' ? p.latest_charge : p.latest_charge?.id) || null; } catch { return null; }
+  try {
+    const p = await s.paymentIntents.retrieve(pi, { expand: ['latest_charge'] });
+    const ch = p.latest_charge as Stripe.Charge | null;
+    return ch && typeof ch === 'object' ? { id: ch.id, room: Math.max(0, ch.amount - (ch.amount_refunded || 0)) } : null;
+  } catch { return null; }
 }
+/** A transfer tied to a charge can't be bigger than what the customer paid on it. A credit makes the owner's share bigger than the charge
+ *  (rent $15, $5 credit: customer paid ~$10.89, owner gets $12.75) → the part the charge covers goes with source_transaction, the rest
+ *  (the credit Lendo absorbs) from Lendo's own balance. Same keys on a retry = the same transfers, never a second payment. */
 export async function transferFor(s: Stripe, o: { amount: number; destination: string; pi: string | null | undefined; group: string; metadata: Record<string, string>; key: string }) {
   const src = await chargeOf(s, o.pi);
-  return s.transfers.create({ amount: o.amount, currency: 'usd', destination: o.destination, transfer_group: o.group, ...(src ? { source_transaction: src } : {}), metadata: o.metadata }, { idempotencyKey: o.key + (src ? '_src' : '') });
+  const tied = src ? Math.min(o.amount, src.room) : 0, rest = o.amount - tied;
+  if (tied > 0) await s.transfers.create({ amount: tied, currency: 'usd', destination: o.destination, transfer_group: o.group, source_transaction: src!.id, metadata: o.metadata }, { idempotencyKey: o.key + '_src' });
+  if (rest > 0) await s.transfers.create({ amount: rest, currency: 'usd', destination: o.destination, transfer_group: o.group, metadata: { ...o.metadata, part: 'lendo_balance' } }, { idempotencyKey: o.key + '_rest' });
 }
 
-// Owner gets paid at pickup (decision Nov 10). No connected account yet → paid when they connect (flushPendingPayouts).
-export async function payoutRental(env: Env, rental: Rental, owner: User): Promise<boolean> {
+// ---------- Owner balance + cash-out (Scott's 11/25 rule, built 12/1) ----------
+// Rent is NOT sent at pickup any more: it sits in the owner's Lendo balance (rentals.paid_out = 0) until they cash out at /payout.
+// 1 free cash-out per calendar quarter (ET), any cash-out of $200+ free, otherwise $2 (kept by Lendo: the transfers are $2 smaller).
+// New owners (fraud review 11/30): until 3 rentals have come back, or for the first 30 days, a rental's rent is ready after RETURN, not pickup.
+export const CASH_FREE_CENTS = 20000, CASH_FEE_CENTS = 200;
+type Cashable = { kind: 'rental' | 'ext'; id: string; rental_id: string; pi: string | null; cents: number };
+
+function quarterStart(): number {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'numeric' }).formatToParts(new Date());
+  const y = +p.find(x => x.type === 'year')!.value, m = +p.find(x => x.type === 'month')!.value;
+  return Date.UTC(y, Math.floor((m - 1) / 3) * 3, 1, 5); /* midnight ET, give or take the DST hour */
+}
+
+export async function cashQuote(env: Env, owner: User): Promise<{ ready: number; later: number; fee: number; freeLeft: boolean; rows: Cashable[]; newOwner: boolean }> {
+  const back = await env.DB.prepare(`SELECT COUNT(*) n FROM rentals WHERE owner_id = ? AND status IN ('returned','closed')`).bind(owner.id).first<{ n: number }>();
+  const newOwner = (back?.n || 0) < 3 || Date.now() - owner.created_at < 30 * 86400000;
+  const okStatus = newOwner ? `('returned','closed')` : `('picked_up','returned','closed')`;
+  const rs = await env.DB.prepare(`SELECT * FROM rentals WHERE owner_id = ? AND paid_out = 0 AND rent_cents > 0 AND stripe_payment_intent IS NOT NULL AND (status IN ${okStatus} OR (status = 'canceled' AND late_cancel = 1))`).bind(owner.id).all<Rental>();
+  const rows: Cashable[] = rs.results.filter(r => payoutOf(r) > 0).map(r => ({ kind: 'rental', id: r.id, rental_id: r.id, pi: r.combo_pi || r.stripe_payment_intent, cents: payoutOf(r) }));
+  const xs = await env.DB.prepare(`SELECT x.id, x.rental_id, x.stripe_payment_intent pi, COALESCE(x.payout_cents, x.rent_cents) cents FROM rental_extensions x JOIN rentals r ON r.id = x.rental_id WHERE r.owner_id = ? AND r.status IN ${okStatus} AND x.status = 'confirmed' AND x.paid_out = 0 AND x.rent_cents > 0 AND x.total_cents >= 50 AND x.stripe_payment_intent IS NOT NULL`).bind(owner.id).all<{ id: string; rental_id: string; pi: string | null; cents: number }>().catch(() => ({ results: [] as { id: string; rental_id: string; pi: string | null; cents: number }[] }));
+  for (const x of xs.results) if (x.cents > 0) rows.push({ kind: 'ext', ...x });
+  const ready = rows.reduce((n, x) => n + x.cents, 0);
+  const waiting = await payoutWaiting(env, owner.id);
+  const used = await env.DB.prepare('SELECT COUNT(*) n FROM cashouts WHERE owner_id = ? AND created_at >= ?').bind(owner.id, quarterStart()).first<{ n: number }>().catch(() => null);
+  const freeLeft = !(used?.n);
+  return { ready, later: Math.max(0, waiting - ready), fee: ready >= CASH_FREE_CENTS || freeLeft ? 0 : CASH_FEE_CENTS, freeLeft, rows, newOwner };
+}
+
+/** send the owner's ready balance to their Stripe account (Stripe then pays their bank). Returns what was sent, or null when nothing could be */
+export async function cashOut(env: Env, owner: User): Promise<{ sent: number; fee: number; items: number } | null> {
   const s = stripe(env);
-  if (!s || !owner.stripe_account_id || rental.paid_out || payoutOf(rental) <= 0) return false;
-  await transferFor(s, { amount: payoutOf(rental), destination: owner.stripe_account_id, pi: rental.combo_pi || rental.stripe_payment_intent, group: rental.id, metadata: { rental_id: rental.id }, key: `payout_${rental.id}` });
-  await env.DB.prepare('UPDATE rentals SET paid_out = 1 WHERE id = ?').bind(rental.id).run();
-  await logEvent(env.DB, 'money.payout', { rental: rental.id, user: owner.id, cents: payoutOf(rental), data: { acct: owner.stripe_account_id } });
-  return true;
+  if (!s || !owner.stripe_account_id) return null;
+  const q = await cashQuote(env, owner);
+  if (q.ready <= q.fee) return null;
+  let feeLeft = q.fee, sent = 0, items = 0, feeTaken = 0;
+  for (const x of q.rows.sort((a, b) => b.cents - a.cents)) {
+    const cut = Math.min(feeLeft, x.cents), amount = x.cents - cut;
+    try {
+      if (amount > 0) await transferFor(s, { amount, destination: owner.stripe_account_id, pi: x.pi, group: x.rental_id, metadata: { rental_id: x.rental_id, ...(x.kind === 'ext' ? { ext_id: x.id } : {}), ...(cut ? { cash_fee: String(cut) } : {}) }, key: `cash_${x.id}` });
+      await env.DB.prepare(x.kind === 'ext' ? 'UPDATE rental_extensions SET paid_out = 1 WHERE id = ?' : 'UPDATE rentals SET paid_out = 1 WHERE id = ?').bind(x.id).run();
+      await logEvent(env.DB, 'money.payout', { rental: x.rental_id, user: owner.id, cents: amount, data: { acct: owner.stripe_account_id, cashout: true, fee: cut || undefined, ext: x.kind === 'ext' ? x.id : undefined } });
+      feeLeft -= cut; feeTaken += cut; sent += amount; items++;
+    } catch (e) { await logErr(env.DB, 'cash out', e, { rental: x.rental_id, user: owner.id }); } /* one failed transfer never blocks the rest; it stays in the balance */
+  }
+  if (!items) return null;
+  await env.DB.prepare('INSERT INTO cashouts (id, owner_id, cents, fee_cents, items, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind('co_' + crypto.randomUUID().replace(/-/g, '').slice(0, 14), owner.id, sent, feeTaken, items, Date.now()).run().catch(e => logErr(env.DB, 'cashout row', e, { user: owner.id }));
+  await logEvent(env.DB, 'money.cashout', { user: owner.id, cents: sent, data: { fee: feeTaken, items, free_quarter: q.freeLeft, acct: owner.stripe_account_id } });
+  return { sent, fee: feeTaken, items };
 }
 
 // partial refund of a captured rental (late cancel)
@@ -165,31 +214,11 @@ export async function payoutWaiting(env: Env, ownerId: string): Promise<number> 
   return (r?.s || 0) + (k?.s || 0);
 }
 
+/** claim payouts owed to an owner who wasn't connected when the claim settled (rent goes by cashOut, never here) */
 export async function flushPendingPayouts(env: Env, owner: User): Promise<number> {
   const s = stripe(env);
   if (!s || !owner.stripe_account_id) return 0;
-  const rows = await env.DB.prepare(`SELECT * FROM rentals WHERE owner_id = ? AND status IN ('picked_up','returned','closed') AND stripe_payment_intent IS NOT NULL AND paid_out = 0 AND rent_cents > 0 UNION SELECT * FROM rentals WHERE owner_id = ? AND status = 'canceled' AND late_cancel = 1 AND paid_out = 0 AND rent_cents > 0`).bind(owner.id, owner.id).all<Rental>();
   let n = 0;
-  for (const r of rows.results) {
-    if (payoutOf(r) <= 0) continue;
-    try { /* one failed transfer never blocks the others or the page (12/1) */
-      await transferFor(s, { amount: payoutOf(r), destination: owner.stripe_account_id, pi: r.combo_pi || r.stripe_payment_intent, group: r.id, metadata: { rental_id: r.id }, key: `payout_${r.id}` });
-      await env.DB.prepare('UPDATE rentals SET paid_out = 1 WHERE id = ?').bind(r.id).run();
-      await logEvent(env.DB, 'money.payout', { rental: r.id, user: owner.id, cents: payoutOf(r), data: { acct: owner.stripe_account_id, late: true } });
-      n++;
-    } catch (e) { await logErr(env.DB, 'payout flush', e, { rental: r.id, user: owner.id }); }
-  }
-  // extra days from extensions (captured, not yet sent)
-  const xs = await env.DB.prepare(`SELECT x.id, x.rental_id, x.stripe_payment_intent pi, COALESCE(x.payout_cents, x.rent_cents) rent_cents FROM rental_extensions x JOIN rentals r ON r.id = x.rental_id WHERE r.owner_id = ? AND x.status = 'confirmed' AND x.paid_out = 0 AND x.rent_cents > 0 AND x.total_cents >= 50 AND x.stripe_payment_intent IS NOT NULL`).bind(owner.id).all<{ id: string; rental_id: string; pi: string | null; rent_cents: number }>().catch(() => ({ results: [] as { id: string; rental_id: string; pi: string | null; rent_cents: number }[] }));
-  for (const x of xs.results) {
-    try {
-      await transferFor(s, { amount: x.rent_cents, destination: owner.stripe_account_id, pi: x.pi, group: x.rental_id, metadata: { rental_id: x.rental_id, ext_id: x.id }, key: `payout_${x.id}` });
-      await env.DB.prepare('UPDATE rental_extensions SET paid_out = 1 WHERE id = ?').bind(x.id).run();
-      await logEvent(env.DB, 'money.payout', { rental: x.rental_id, user: owner.id, cents: x.rent_cents, data: { ext: x.id, late: true } });
-      n++;
-    } catch (e) { await logErr(env.DB, 'payout flush ext', e, { rental: x.rental_id, user: owner.id }); }
-  }
-  /* settled claims owed to this owner */
   const cs = await env.DB.prepare(`SELECT * FROM claims WHERE owner_id = ? AND settled_at IS NOT NULL AND owner_due_cents > 0 AND paid_out = 0 AND payout_ok = 1`).bind(owner.id).all<Claim>().catch(() => ({ results: [] as Claim[] }));
   for (const cl of cs.results) { try { if (await payClaim(env, cl, owner)) n++; } catch (e) { await logErr(env.DB, 'claim payout', e, { rental: cl.rental_id }); } }
   return n;

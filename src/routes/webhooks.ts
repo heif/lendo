@@ -8,7 +8,7 @@ import { Hono, type Context } from 'hono';
 import type Stripe from 'stripe';
 import type { Env, Rental, User, Vars } from '../lib/env';
 import { cardFromSetup, rememberCard, stripe, chargeTogether } from '../lib/stripe';
-import { cardReused, creditCardReused } from '../lib/credit';
+import { cardReused, creditCardReused, sameCardFlag } from '../lib/credit';
 import { parseInbound, textUser } from '../lib/blooio';
 import { linqOn, linqParse, linqShareCard, linqVerify } from '../lib/linq';
 import { ensureUser, rentalById, unpauseTexted, userByPhone, userById } from '../lib/db';
@@ -43,7 +43,7 @@ webhooks.post('/webhooks/stripe', async (c) => {
       if (r) await rememberCard(c.env, r.id, pi); /* every rental: the deposit hold at pickup (and any claim) uses this card */
       const r2 = r ? await rentalById(c.env.DB, r.id) : null;
       if (r2 && r2.status === 'requested' && await cardReused(c.env, r2)) await creditCardReused(c.env, r2, pi); /* one credit per card: the request never reaches the owner */
-      else if (r) await markHeld(c.env, r, pi, cs.id);
+      else if (r) { await markHeld(c.env, r, pi, cs.id); if (r2) await sameCardFlag(c.env, r2).catch(() => 0); }
     }
   } else if (ev.type === 'checkout.session.expired') {
     const cs = ev.data.object as Stripe.Checkout.Session;

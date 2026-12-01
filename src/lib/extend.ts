@@ -7,7 +7,7 @@ import { logErr, logEvent } from './log';
 import type { Env, Rental } from './env';
 import { addMessage, listingById, rentalById, userById } from './db';
 import { textUser } from './blooio';
-import { stripe, transferFor } from './stripe';
+import { stripe } from './stripe';
 import { payoutOf, quote, taxLabel } from './money';
 import { addDays, backDay, daysBetween, firstName, fmtDay, id, money, now, rentFor } from './util';
 
@@ -110,14 +110,7 @@ export async function acceptExt(env: Env, x: Ext): Promise<boolean> {
   }
   await env.DB.prepare('UPDATE rentals SET end_day = ?, days = days + ?, updated_at = ? WHERE id = ?').bind(x.new_end, x.days, now(), r.id).run();
   const [owner, cust, it] = await Promise.all([userById(env.DB, r.owner_id), userById(env.DB, r.renter_id), listingById(env.DB, r.listing_id)]);
-  // extra rent → owner (same rule as rentals: only when there's something to send and they're connected; else flushed later by hand)
-  if (s && owner!.stripe_account_id && payoutOf(x) > 0 && x.total_cents >= 50) {
-    try {
-      await transferFor(s, { amount: payoutOf(x), destination: owner!.stripe_account_id!, pi: (x as any).stripe_payment_intent, group: r.id, metadata: { rental_id: r.id, ext_id: x.id }, key: `payout_${x.id}` });
-      await env.DB.prepare('UPDATE rental_extensions SET paid_out = 1 WHERE id = ?').bind(x.id).run();
-      await logEvent(env.DB, 'money.payout', { rental: r.id, user: owner!.id, cents: payoutOf(x), data: { ext: x.id } });
-    } catch (e) { await logErr(env.DB, 'ext payout', e, { rental: r.id }); }
-  }
+  /* extra rent joins the owner's Lendo balance (cashOut in stripe.ts picks up confirmed, unpaid extensions) */
   await addMessage(env, r.id, null, `Extended · now due back ${fmtDay(backDay(x.new_end))}`, 'system');
   await textUser(env, cust!, `${firstName(owner!.name)} said yes · keep the ${shortOf(it!)} until ${fmtDay(backDay(x.new_end))}${x.total_cents >= 50 ? ` · ${money(x.total_cents)} charged` : ''}`, 'money', r.id);
   await textUser(env, owner!, `Done · ${firstName(cust!.name)} brings it back ${fmtDay(x.new_end)}`, 'rental', r.id);

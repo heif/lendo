@@ -54,3 +54,17 @@ export async function creditCardReused(env: Env, r: Rental, pi: string | null): 
   const renter = await userById(env.DB, r.renter_id);
   if (renter) await textUser(env, renter, `The ${money(r.credit_cents)} credit is one per card, and this card already used it, so that request was canceled before it went out · nothing was charged · rent it again without the credit: ${env.APP_URL}/i/${r.listing_id}`, 'rental', r.id);
 }
+
+/** Fraud review 11/30 #6: the card on this rental is one the item's OWNER has paid with on Lendo (owner and customer share a card →
+ *  likely the same person or a friend farming credits / cashing out a card). The rental goes ahead; it lands in /admin/flags for a look. */
+export async function sameCardFlag(env: Env, r: Rental): Promise<void> {
+  if (!r.card_fp) return;
+  const hit = await env.DB.prepare('SELECT id FROM rentals WHERE renter_id = ? AND card_fp = ? LIMIT 1').bind(r.owner_id, r.card_fp).first<{ id: string }>().catch(() => null);
+  if (!hit) return;
+  const dup = await env.DB.prepare(`SELECT id FROM flags WHERE rental_id = ? AND reason = 'same_card' LIMIT 1`).bind(r.id).first().catch(() => null);
+  if (dup) return;
+  const t = Date.now();
+  await env.DB.prepare(`INSERT INTO flags (id, kind, target_id, rental_id, reason, category, note, reporter_id, status, assignee, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,'new',?,?,?)`)
+    .bind('f_' + crypto.randomUUID().replace(/-/g, '').slice(0, 12), 'rental', r.id, r.id, 'same_card', 'scam', `Lendo check: the customer's card is one the owner has also paid with (rental ${hit.id})`, 'lendo', 'owner', t, t).run();
+  await logEvent(env.DB, 'fraud.same_card', { user: r.renter_id, rental: r.id, data: { owner: r.owner_id, other: hit.id } });
+}
