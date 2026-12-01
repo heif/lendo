@@ -612,7 +612,7 @@ browse.get('/how', (c) => {
         <p>Tavi zemi · Soba zemi · Soba plato · Nelo ranosen · Gri lessa · Pleta lessa</p>
       </section>
       <section class="sec" id="money" style="border-bottom:0;padding-top:0">
-        <a href="/how-lendo-works.png?v=5"><img src="/how-lendo-works.png?v=5" alt="How Lendo works: Butterworth rents his guitar amp to Joe — listing, rental and claim, step by step, with each side's charges, holds and texts" loading="lazy" style="display:block;width:100%;max-width:600px;margin:0 auto;border-radius:16px;border:2px solid var(--ink)" /></a>
+        <a href="/how-lendo-works.png?v=6"><img src="/how-lendo-works.png?v=6" alt="How Lendo works: Butterworth rents his guitar amp to Joe — listing, rental and claim, step by step, with each side's charges, holds and texts" loading="lazy" style="display:block;width:100%;max-width:600px;margin:0 auto;border-radius:16px;border:2px solid var(--ink)" /></a>
       </section>
       <section class="sec" id="hold" style="border-bottom:0;font-size:15px;line-height:1.5;padding-top:0">
         <h2 style={H2}>If something goes wrong</h2>
