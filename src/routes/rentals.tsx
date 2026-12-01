@@ -2,6 +2,7 @@ import { sendInvites } from '../lib/invite';
 import { backLine } from '../lib/shortname';
 import { confirmTime, rentalIcs, spotOf } from '../lib/handoff';
 import { shortOf } from '../lib/shortname';
+import { Avatar } from '../lib/userphoto';
 import { Hono } from 'hono';
 import { logEvent } from '../lib/log';
 import { CHAT_SVG, SEND_SVG, X_SVG } from '../lib/icons';
@@ -336,16 +337,36 @@ f.addEventListener('change',ok);f.addEventListener('submit',function(){document.
         ) : null}
         {r.pickup_photo_key ? <div class="row"><img src={'/p/' + r.pickup_photo_key} alt="pickup" style="width:52px;height:52px;object-fit:cover;border-radius:10px;border:1.5px solid var(--ink)" /><span class="hint">pickup photo · {r.return_photo_key ? 'return photo ✓' : 'until it comes back'}</span>{r.return_photo_key ? <img src={'/p/' + r.return_photo_key} alt="return" style="width:52px;height:52px;object-fit:cover;border-radius:10px;border:1.5px solid var(--ink)" /> : null}</div> : null}
 
-        {/* rating */}
-        {(r.status === 'returned' || r.status === 'closed') && !myRating ? (
-          <form method="post" action={'/r/' + r.id + '/rate'} class="card" style="border:2px solid var(--ink)">
-            {(() => { const T = (id: string, label: string) => <div class="ratrow"><b>{label}</b><div class="thumbs-pick">{[[5, '👍'], [1, '👎']].map(([n, e]) => <button type="button" data-n={String(n)} aria-label={n === 5 ? 'Thumbs up' : 'Thumbs down'} onclick={`document.getElementById('${id}').value=this.dataset.n;[].forEach.call(this.parentNode.children,function(b){b.classList.remove('on')});this.classList.add('on')`}>{e}</button>)}</div><input type="hidden" name={id} id={id} /></div>;
-              return isOwner ? T('stars', `How was ${firstName(other.name)}?`) : <>{T('item_stars', `The ${it.name}`)}{T('stars', firstName(other.name))}</>; })()}
-            {!isOwner ? <><div class="hint" style="margin-top:10px">{it.name} condition when you returned it</div><div class="grdpick" style="margin-top:4px">{GRADES.map(g => <label><input type="radio" name="grade" value={g} /><Grade g={g} cls="sm" /></label>)}</div></> : null}
-            <input name="review" placeholder="One line others will see (optional)" maxlength={200} style="width:100%;height:42px;border-radius:10px;border:1.5px solid var(--line);padding:0 12px;margin-top:8px" />
-            <button class="btn pri full" type="submit" style="margin-top:8px">Rate</button>
-          </form>
-        ) : myRating ? <div class="hint">You gave {myRating >= 3 ? '👍' : '👎'}</div> : null}
+        {/* rating (Scott, 12/1, option 2): one question per screen. Customer: condition → owner 👍/👎; owner: customer 👍/👎. A 👎 opens reason chips. No separate item thumbs */}
+        {(r.status === 'returned' || r.status === 'closed') && !myRating ? (() => {
+          const reasons = isOwner ? ['Came back dirty', 'Came back damaged', 'Late / no-show', 'Other'] : ["Item didn't work", 'Not as pictured', 'Late / no-show', 'Other'];
+          const nm = firstName(other.name);
+          const ph = it.avatar_key ? '/p/' + it.avatar_key : photos[0] ? '/c/' + photos[0].r2_key + '?s=300' : '';
+          const n = isOwner ? 1 : 2;
+          const bars = (k: number) => <div class="rt-bars">{Array.from({ length: n }, (_, i) => <i class={i < k ? 'on' : ''}></i>)}</div>;
+          return <form method="post" action={'/r/' + r.id + '/rate'} class="rt" id="rtForm">
+            <input type="hidden" name="grade" id="rtGrade" /><input type="hidden" name="stars" id="rtStars" /><input type="hidden" name="reason" id="rtReason" />
+            {!isOwner ? <div class="rt-step" data-s="1">
+              {bars(1)}
+              {ph ? <img class="rt-ph cut" data-trim="1" src={ph} alt="" /> : null}
+              <b class="rt-nm">{shortOf(it)}</b>
+              <span class="rt-sub">Condition</span>
+              <div class="rt-grades">{GRADES.map(g => <button type="button" class="rt-g" data-g={g} aria-label={'Condition ' + g}><Grade g={g} /></button>)}</div>
+            </div> : null}
+            <div class="rt-step" data-s="2" hidden={!isOwner}>
+              {bars(n)}
+              <Avatar name={other.name} photo={other.photo_key} size={110} cls="rt-av" />
+              <b class="rt-nm">{nm}</b>
+              <div class="rt-thumbs"><button type="button" data-n="5" aria-label="Thumbs up">👍</button><button type="button" data-n="1" aria-label="Thumbs down">👎</button></div>
+              <div class="rt-why" hidden>{reasons.map(x => <button type="button" data-r={x}>{x}</button>)}</div>
+            </div>
+            {raw(`<script>(function(){var f=document.getElementById('rtForm');if(!f)return;var st=f.querySelectorAll('.rt-step');
+function show(k){st.forEach(function(s){s.hidden=s.dataset.s!==k})}
+f.querySelectorAll('.rt-g').forEach(function(b){b.onclick=function(){f.querySelectorAll('.rt-g').forEach(function(x){x.classList.toggle('on',x===b)});document.getElementById('rtGrade').value=b.dataset.g;setTimeout(function(){show('2')},250)}});
+f.querySelectorAll('.rt-thumbs button').forEach(function(b){b.onclick=function(){f.querySelectorAll('.rt-thumbs button').forEach(function(x){x.classList.toggle('on',x===b)});document.getElementById('rtStars').value=b.dataset.n;var w=f.querySelector('.rt-why');if(b.dataset.n==='5'){w.hidden=true;setTimeout(function(){f.submit()},250)}else{w.hidden=false}}});
+f.querySelectorAll('.rt-why button').forEach(function(b){b.onclick=function(){b.classList.add('on');document.getElementById('rtReason').value=b.dataset.r;setTimeout(function(){f.submit()},250)}});})();</script>`)}
+          </form>;
+        })() : myRating ? <div class="hint">You gave {myRating >= 3 ? '👍' : '👎'}</div> : null}
         {isOwner && (r.status === 'returned' || r.status === 'closed') && !cl && r.deposit_status !== 'held' ? <div class="flagrow" style="justify-content:flex-start"><Flag kind="rental" target={r.id} rental={r.id} back={'/r/' + r.id} user={u} label="Problem with the return?" /></div> : null}
 
       </div>
@@ -562,7 +583,11 @@ rentals.post('/r/:id/rate', requireUser, async (c) => {
   if (!r || (r.owner_id !== u.id && r.renter_id !== u.id) || !['returned', 'closed'].includes(r.status)) return c.notFound();
   const f = await c.req.parseBody();
   const stars = Math.min(5, Math.max(1, parseInt(String(f.stars || '0'), 10) || 0));
-  const itemStars = Math.min(5, Math.max(0, parseInt(String(f.item_stars || '0'), 10) || 0));
+  /* no separate item thumbs (Scott, 12/1): the customer's item rating comes from their 👍 or an item reason on their 👎 */
+  const REASONS = ["Item didn't work", 'Not as pictured', 'Late / no-show', 'Other', 'Came back dirty', 'Came back damaged'];
+  const reason = REASONS.includes(String(f.reason || '')) ? String(f.reason) : '';
+  const itemStars = stars >= 3 ? 5 : reason === "Item didn't work" || reason === 'Not as pictured' ? 1 : 0;
+  if (reason) await logEvent(c.env.DB, 'rate.reason', { user: u.id, rental: r.id, data: { reason } });
   if (u.id === r.renter_id && itemStars) await c.env.DB.prepare('UPDATE rentals SET item_rating = ? WHERE id = ?').bind(itemStars, r.id).run().catch(() => {});
   if (stars) await rate(c.env, r, u, stars, String(f.review || '').trim().slice(0, 200));
   if (u.id === r.renter_id && isGrade(f.grade)) await c.env.DB.prepare('UPDATE rentals SET grade = ? WHERE id = ?').bind(f.grade, r.id).run().catch(() => {});
