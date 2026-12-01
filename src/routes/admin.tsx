@@ -388,6 +388,6 @@ admin.post('/admin/promo/:uid', async (c) => {
   }
   await c.env.DB.prepare('UPDATE settings SET value = ? WHERE key = ?').bind(`${new Date().toISOString().slice(0, 10)} · ${cash} · $10 credit added`, key).run();
   await logEvent(c.env.DB, 'admin.promo_paid', { user: uid, cents: 1000, data: { by: c.get('user')?.id, cash } });
-  c.executionCtx.waitUntil(textUser(c.env, who, cash.startsWith('$10 cash sent') ? `Lendo: $10 sent for listing 10 things, plus $10 toward your next rental` : `Lendo: $10 toward your next rental is on your account. Set up payouts to get your $10 cash ${c.env.APP_URL}/payout`, 'money').catch(() => {}));
+  c.executionCtx.waitUntil(textUser(c.env, who, cash.startsWith('$10 cash sent') ? `Lendo: $10 sent for listing 10 things, plus $10 toward your next rental` : `Lendo: $10 toward your next rental is on your account. Set up payouts to get your $10 cash ${c.env.APP_URL}/payout?w=1`, 'money').catch(() => {}));
   return c.redirect('/admin/promo');
 });

@@ -121,7 +121,7 @@ export async function payoutAsk(env: Env, r: Rental) {
   if (!owner || owner.stripe_account_id) return;
   if (await env.DB.prepare(`SELECT 1 FROM events WHERE kind = 'payout.ask' AND rental_id = ? LIMIT 1`).bind(r.id).first()) return;
   await logEvent(env.DB, 'payout.ask', { user: owner.id, rental: r.id });
-  await textUser(env, owner, `Where should your ${money(payoutOf(r))} go? Add a debit card or bank, takes 30 sec: ${env.APP_URL}/payout`, 'money', r.id);
+  await textUser(env, owner, `Where should your ${money(payoutOf(r))} go? Add a debit card or bank, ~2 min: ${env.APP_URL}/payout?w=1`, 'money', r.id);
 }
 
 export async function decline(env: Env, r: Rental, reason: 'declined' | 'expired' | 'canceled', quiet?: boolean) {

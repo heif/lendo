@@ -146,6 +146,13 @@ export async function payoutsReady(env: Env, acct: string): Promise<boolean> {
 }
 
 // pay out captured-but-untransferred payouts (rent − Lendo fee; old rows: rent) once an owner connects
+/** money waiting for this owner (rent not yet paid out + claim payouts owed). Payout setup is shown only when this is > 0 or the account exists (Scott, 11/30: only ask when money is waiting) */
+export async function payoutWaiting(env: Env, ownerId: string): Promise<number> {
+  const r = await env.DB.prepare(`SELECT COALESCE(SUM(COALESCE(payout_cents, rent_cents)),0) s FROM rentals WHERE owner_id = ? AND status IN ('confirmed','picked_up','returned','closed') AND paid_out = 0 AND rent_cents > 0`).bind(ownerId).first<{ s: number }>().catch(() => null);
+  const k = await env.DB.prepare(`SELECT COALESCE(SUM(c.owner_due_cents),0) s FROM claims c JOIN rentals r ON r.id = c.rental_id WHERE r.owner_id = ? AND c.owner_due_cents > 0 AND c.paid_out = 0`).bind(ownerId).first<{ s: number }>().catch(() => null);
+  return (r?.s || 0) + (k?.s || 0);
+}
+
 export async function flushPendingPayouts(env: Env, owner: User): Promise<number> {
   const s = stripe(env);
   if (!s || !owner.stripe_account_id) return 0;

@@ -19,7 +19,7 @@ import { createFlag, Flag, FLAGGABLE, type FlagKind } from '../lib/flags';
 import { requireUser } from '../lib/auth';
 import { addMessage, busyDays, firstPhotos, listingById, photosFor, rentalById, userById } from '../lib/db';
 import { id, money, now, daysBetween, dayStr, addDays, fmtRange, rentFor, firstName, fmtDay, backDay } from '../lib/util';
-import { cardSetupUrl, createCheckout, connectOnboardingUrl, flushPendingPayouts, payoutsReady, stripe } from '../lib/stripe';
+import { cardSetupUrl, createCheckout, connectOnboardingUrl, flushPendingPayouts, payoutsReady, payoutWaiting, stripe } from '../lib/stripe';
 import { HIGH_CENTS, holdFor } from '../lib/value';
 import { canOpen, claimFor, isOpen, openClaim } from '../lib/claims';
 import { lateInfo, lateWaived } from '../lib/late';
@@ -601,10 +601,11 @@ rentals.get('/rentals', requireUser, async (c) => {
   const u = c.get('user')!;
   const rows = await c.env.DB.prepare(`SELECT r.*, l.name item, o.name owner_name, n.name renter_name, (SELECT COUNT(*) FROM messages m WHERE m.rental_id = r.id AND m.sender_id IS NOT NULL AND m.sender_id != ?3 AND m.created_at > COALESCE((SELECT seen_at FROM thread_reads t WHERE t.user_id = ?3 AND t.rental_id = r.id), 0)) unread, (SELECT COALESCE(SUM(COALESCE(x.payout_cents, x.rent_cents)),0) FROM rental_extensions x WHERE x.rental_id = r.id AND x.status = 'confirmed') x_rent, (SELECT COALESCE(SUM(x.total_cents),0) FROM rental_extensions x WHERE x.rental_id = r.id AND x.status = 'confirmed') x_total FROM rentals r JOIN listings l ON l.id = r.listing_id JOIN users o ON o.id = r.owner_id JOIN users n ON n.id = r.renter_id WHERE (r.owner_id = ?1 OR r.renter_id = ?2) AND r.status != 'requested' AND NOT (r.status = 'inquiry' AND EXISTS (SELECT 1 FROM rentals x WHERE x.listing_id = r.listing_id AND x.renter_id = r.renter_id AND x.status NOT IN ('inquiry','requested') AND x.created_at > r.created_at)) ORDER BY r.updated_at DESC LIMIT 100`).bind(u.id, u.id, u.id).all<Rental & { item: string; owner_name: string | null; renter_name: string | null; unread: number; x_rent: number; x_total: number }>().catch(() => ({ results: [] as any[] }));
   const ph = await firstPhotos(c.env.DB, [...new Set(rows.results.map(r => r.listing_id))]);
+  const showPay = !!u.stripe_account_id || (await payoutWaiting(c.env, u.id)) > 0; /* only when money is waiting (Scott, 11/30) */
   const label = (r: Rental) => ({ held: 'waiting for YES', confirmed: 'confirmed · set pickup', picked_up: 'out', returned: 'returned · rate', closed: 'done', declined: 'declined', expired: 'expired', canceled: 'canceled', requested: '', inquiry: 'question' }[r.status]);
   return c.html(
     <Layout title="Your rentals" user={u}>
-      <div style="padding:10px 16px 0;display:flex;justify-content:flex-end"><a class="btn sm" href="/payout" style="width:auto">💸 Get paid</a></div>
+      {showPay ? <div style="padding:10px 16px 0;display:flex;justify-content:flex-end"><a class="btn sm" href="/payout" style="width:auto">💸 Get paid</a></div> : null}
       <div style="height:12px"></div>
       {rows.results.length ? rows.results.map(r => (
         <a class="inboxrow" href={'/r/' + r.id}>
@@ -725,13 +726,14 @@ rentals.get('/payout', requireUser, async (c) => {
     try { connected = await payoutsReady(c.env, u.stripe_account_id); detail = connected ? 'Payouts on.' : 'Setup not finished yet.'; } catch { detail = 'Could not reach Stripe.'; }
     if (connected && c.req.query('done')) { const n = await flushPendingPayouts(c.env, u); if (n) detail += ` Sent ${n} pending payout${n === 1 ? '' : 's'}.`; }
   }
-  const pending = await c.env.DB.prepare(`SELECT COALESCE(SUM(COALESCE(payout_cents, rent_cents)),0) s FROM rentals WHERE owner_id = ? AND status IN ('confirmed','picked_up','returned','closed') AND paid_out = 0`).bind(u.id).first<{ s: number }>();
+  const pending = { s: await payoutWaiting(c.env, u.id) };
+  const canSetup = !!u.stripe_account_id || pending.s > 0 || !!c.req.query('w'); /* only when money is waiting; ?w=1 = a texted link that says money is waiting (e.g. the $10 promo cash) */
   return c.html(
     <Layout title="Get paid" user={u}>
       <section class="sec" style="border-bottom:0">
         <h2 style="margin:0 0 12px;font-size:24px;font-weight:900;letter-spacing:-.02em">Where should your money go?</h2>
         {pending?.s ? <div class="flash" style="margin:0 0 12px">{money(pending.s)} waiting to be paid out.</div> : null}
-        {!s ? <div class="flash err" style="margin:0 0 12px">Stripe isn't configured on this server yet.</div> : connected ? <div class="flash" style="margin:0 0 12px">✓ Connected. {detail}</div> : (
+        {!s ? <div class="flash err" style="margin:0 0 12px">Stripe isn't configured on this server yet.</div> : !canSetup ? <p class="hint" style="font-size:15px">Nothing to pay out yet · when someone rents your stuff, Lendo texts you a link to add a debit card or bank</p> : connected ? <div class="flash" style="margin:0 0 12px">✓ Connected. {detail}</div> : (
           <form method="post" action="/payout"><button class="btn pri full" type="submit">{u.stripe_account_id ? 'Finish setup' : 'Add a debit card or bank'}</button><p class="hint">~2 min with Stripe, Lendo's payments partner · it asks for your birthday, address and last 4 of your SSN (the law requires it to pay you) · no business needed</p>{detail ? <p class="hint">{detail}</p> : null}</form>
         )}
       </section>

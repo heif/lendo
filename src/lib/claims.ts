@@ -325,7 +325,7 @@ export async function releasePayout(env: Env, cl: Claim, adminId: string): Promi
   const { owner, listing } = await ctx(env, cl);
   let paid = false;
   try { paid = await payClaim(env, (await claimById(env, cl.id))!, owner); } catch (e) { await logErr(env.DB, 'claim payout', e, { rental: cl.rental_id }); }
-  await textUser(env, owner, paid ? `${money(cl.owner_due_cents)} for the ${shortOf(listing)} is on its way to your account` : `${money(cl.owner_due_cents)} for the ${shortOf(listing)} is ready. Add where it should go: ${env.APP_URL}/payout`, 'money', cl.rental_id);
+  await textUser(env, owner, paid ? `${money(cl.owner_due_cents)} for the ${shortOf(listing)} is on its way to your account` : `${money(cl.owner_due_cents)} for the ${shortOf(listing)} is ready. Add where it should go: ${env.APP_URL}/payout?w=1`, 'money', cl.rental_id);
   return paid ? 'paid' : 'waiting';
 }
 

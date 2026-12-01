@@ -4,6 +4,7 @@ import { shortOf } from '../lib/shortname';
 import { pickStrip, tickerOn, cityAt } from '../lib/strips';
 import { holdFor } from '../lib/value';
 import { creditLeft } from '../lib/credit';
+import { payoutWaiting } from '../lib/stripe';
 import { guaranteeCap } from '../lib/claims';
 import { Hono, type Context } from 'hono';
 import { GIFT_TEXT, smsHref } from '../lib/blooio';
@@ -401,6 +402,7 @@ export const personPage = async (c: Ctx, uid: string) => {
   const me = u?.id === who.id;
   const rep = await reputation(c.env.DB, who.id);
   const items = await c.env.DB.prepare(`SELECT * FROM listings WHERE owner_id = ? AND ${me ? "status != 'removed'" : "status = 'live'"} ORDER BY created_at DESC`).bind(who.id).all<Listing>();
+  const showPay = me ? !!(who as any).stripe_account_id || (await payoutWaiting(c.env, who.id)) > 0 : false; /* only when money is waiting (Scott, 11/30) */
   const earned = me ? await c.env.DB.prepare(`SELECT COALESCE(SUM(COALESCE(payout_cents, rent_cents)),0) + COALESCE((SELECT SUM(COALESCE(x.payout_cents, x.rent_cents)) FROM rental_extensions x JOIN rentals r2 ON r2.id = x.rental_id WHERE r2.owner_id = ?1 AND x.status = 'confirmed'),0) s, COUNT(*) n FROM rentals WHERE owner_id = ?1 AND status IN ('confirmed','picked_up','returned','closed')`).bind(who.id).first<{ s: number; n: number }>().catch(() => null) : null;
   const just = me ? c.req.query('just') : null;
   const saved = me ? c.req.query('saved') : null;
@@ -436,7 +438,7 @@ export const personPage = async (c: Ctx, uid: string) => {
           {!me ? <Flag kind="user" target={who.id} back={'/u/' + who.id} user={c.get('user')} cls="pf-flag" /> : null}
           {me ? <a class="pf-editbtn" href="/profile/edit" aria-label="Edit profile"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" fill="none" stroke="#1E3A2B" stroke-width="2.2" stroke-linejoin="round" /><path d="M13.5 6.5l4 4" stroke="#1E3A2B" stroke-width="2.2" /></svg></a> : null}
         </div>
-        {me ? <div class="pf-earn"><span><b>{money(earned?.s || 0)}</b> earned · {earned?.n || 0} rental{earned?.n === 1 ? '' : 's'}</span><a href="/payout">Get paid</a></div> : null}
+        {me ? <div class="pf-earn"><span><b>{money(earned?.s || 0)}</b> earned · {earned?.n || 0} rental{earned?.n === 1 ? '' : 's'}</span>{showPay ? <a href="/payout">Get paid</a> : null}</div> : null}
         {me ? <a class="btn pri full" style="margin-top:12px" href="/list">LIST MORE STUFF</a> : null}
         {me && promoN !== null && (() => { const h = hereOf(c, who); return !!h && inNycMetro(h[0], h[1]); })() ? (
           <div class="card" style="padding:14px;margin-top:14px">
