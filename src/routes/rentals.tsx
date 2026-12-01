@@ -749,7 +749,7 @@ rentals.get('/payout', requireUser, async (c) => {
   let connected = false, detail = '';
   if (s && u.stripe_account_id) {
     try { connected = await payoutsReady(c.env, u.stripe_account_id); detail = connected ? 'Payouts on.' : 'Setup not finished yet.'; } catch { detail = 'Could not reach Stripe.'; }
-    if (connected && (c.req.query('done') || pending.s > 0)) { const n = await flushPendingPayouts(c.env, u); if (n) detail += ` Sent ${n} pending payout${n === 1 ? '' : 's'}.`; }
+    if (connected && (c.req.query('done') || (await payoutWaiting(c.env, u.id)) > 0)) { const n = await flushPendingPayouts(c.env, u); if (n) detail += ` Sent ${n} pending payout${n === 1 ? '' : 's'}.`; }
   }
   const pending = { s: await payoutWaiting(c.env, u.id) };
   const canSetup = !!u.stripe_account_id || pending.s > 0 || !!c.req.query('w'); /* only when money is waiting; ?w=1 = a texted link that says money is waiting (e.g. the $10 promo cash) */
