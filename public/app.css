@@ -1334,3 +1334,8 @@ body:has(.rentbar) .promo.pu{display:none!important}
 /* I'm here: one plain solid button (Scott, 11/30) */
 .rchip.qr{border:2.5px solid var(--ink)!important;border-radius:999px!important;background:#fff;font-weight:900;height:40px;padding:0 16px!important;box-shadow:0 3px 0 var(--ink)}
 .rchip.qr:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+
+/* title-row grade (Scott, 12/1): never clipped, centered on the name, stays visible when the name is long */
+.irows .ir-vg{display:flex;align-items:center;gap:6px;overflow:visible}
+.irows .ir-vg .ir-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.irows .ir-vg .ir-gl{flex:none;position:static;top:auto;margin:0;vertical-align:0}

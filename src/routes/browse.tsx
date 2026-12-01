@@ -225,9 +225,9 @@ h.addEventListener('touchend',function(e){if(x0===null)return;var dx=e.changedTo
                     <button type="submit" aria-label="Send" dangerouslySetInnerHTML={{ __html: SEND_SVG }} />
                   </form></details>) : <span />}{/* the heart lives with What, so the bottom bar is only about renting (Scott, 11/30) */}<span class="askr">{u && !isOwner ? <form method="post" action={'/i/' + it.id + '/save'}><button class="saveh" type="submit" aria-label={saved ? 'Unsave' : 'Save'} dangerouslySetInnerHTML={{ __html: heart(!!saved) }} /></form> : null}{!isOwner && !it.demo ? <Flag kind="item" target={it.id} back={'/i/' + it.id} user={u} cls="iflag" /> : null}</span></div>;
           const more = shortOf(it) !== it.name || !!it.description || !!it.issues || !!ir?.n;
-          return !more ? <div class="ir ir-flat"><small>What</small><b class="ir-v">{shortOf(it)} <span class={'ir-gl g' + gr.letter}>{gr.letter}</span></b>{ask}</div>
+          return !more ? <div class="ir ir-flat"><small>What</small><b class="ir-v ir-vg"><span class="ir-n">{shortOf(it)}</span><span class={'ir-gl g' + gr.letter}>{gr.letter}</span></b>{ask}</div>
             : <details class="ir">
-                      <summary><small>What</small><b class="ir-v">{shortOf(it)} <span class={'ir-gl g' + gr.letter}>{gr.letter}</span></b>{chev}</summary>
+                      <summary><small>What</small><b class="ir-v ir-vg"><span class="ir-n">{shortOf(it)}</span><span class={'ir-gl g' + gr.letter}>{gr.letter}</span></b>{chev}</summary>
                       <div class="ir-x">
                         {shortOf(it) !== it.name ? <p class="ir-full">{nm}</p> : null}
                         {it.description || it.issues ? <p class="ir-p">{it.description || ''}{it.issues ? (it.description ? '\n' : '') + 'Known issues: ' + it.issues : ''}</p> : null}
