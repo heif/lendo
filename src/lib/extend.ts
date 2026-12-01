@@ -7,7 +7,7 @@ import { logErr, logEvent } from './log';
 import type { Env, Rental } from './env';
 import { addMessage, listingById, rentalById, userById } from './db';
 import { textUser } from './blooio';
-import { stripe } from './stripe';
+import { stripe, transferFor } from './stripe';
 import { payoutOf, quote, taxLabel } from './money';
 import { addDays, backDay, daysBetween, firstName, fmtDay, id, money, now, rentFor } from './util';
 
@@ -113,7 +113,7 @@ export async function acceptExt(env: Env, x: Ext): Promise<boolean> {
   // extra rent → owner (same rule as rentals: only when there's something to send and they're connected; else flushed later by hand)
   if (s && owner!.stripe_account_id && payoutOf(x) > 0 && x.total_cents >= 50) {
     try {
-      await s.transfers.create({ amount: payoutOf(x), currency: 'usd', destination: owner!.stripe_account_id, transfer_group: r.id, metadata: { rental_id: r.id, ext_id: x.id } }, { idempotencyKey: `payout_${x.id}` });
+      await transferFor(s, { amount: payoutOf(x), destination: owner!.stripe_account_id!, pi: (x as any).stripe_payment_intent, group: r.id, metadata: { rental_id: r.id, ext_id: x.id }, key: `payout_${x.id}` });
       await env.DB.prepare('UPDATE rental_extensions SET paid_out = 1 WHERE id = ?').bind(x.id).run();
       await logEvent(env.DB, 'money.payout', { rental: r.id, user: owner!.id, cents: payoutOf(x), data: { ext: x.id } });
     } catch (e) { await logErr(env.DB, 'ext payout', e, { rental: r.id }); }

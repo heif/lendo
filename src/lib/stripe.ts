@@ -64,11 +64,23 @@ export async function captureRental(env: Env, rental: Rental): Promise<'captured
   return 'captured';
 }
 
+/* Owner transfers are tied to the customer's charge (source_transaction), 12/1: without it a transfer needs Lendo's AVAILABLE
+   balance, and card money sits pending ~2 days → "insufficient available funds" at pickup. With it, Stripe sends the transfer
+   now and it lands when that charge's money settles. Keys end in _src: earlier keys may hold the cached insufficient-funds error. */
+async function chargeOf(s: Stripe, pi: string | null | undefined): Promise<string | null> {
+  if (!pi) return null;
+  try { const p = await s.paymentIntents.retrieve(pi); return (typeof p.latest_charge === 'string' ? p.latest_charge : p.latest_charge?.id) || null; } catch { return null; }
+}
+export async function transferFor(s: Stripe, o: { amount: number; destination: string; pi: string | null | undefined; group: string; metadata: Record<string, string>; key: string }) {
+  const src = await chargeOf(s, o.pi);
+  return s.transfers.create({ amount: o.amount, currency: 'usd', destination: o.destination, transfer_group: o.group, ...(src ? { source_transaction: src } : {}), metadata: o.metadata }, { idempotencyKey: o.key + (src ? '_src' : '') });
+}
+
 // Owner gets paid at pickup (decision Nov 10). No connected account yet → paid when they connect (flushPendingPayouts).
 export async function payoutRental(env: Env, rental: Rental, owner: User): Promise<boolean> {
   const s = stripe(env);
   if (!s || !owner.stripe_account_id || rental.paid_out || payoutOf(rental) <= 0) return false;
-  await s.transfers.create({ amount: payoutOf(rental), currency: 'usd', destination: owner.stripe_account_id, transfer_group: rental.id, metadata: { rental_id: rental.id } }, { idempotencyKey: `payout_${rental.id}` });
+  await transferFor(s, { amount: payoutOf(rental), destination: owner.stripe_account_id, pi: rental.combo_pi || rental.stripe_payment_intent, group: rental.id, metadata: { rental_id: rental.id }, key: `payout_${rental.id}` });
   await env.DB.prepare('UPDATE rentals SET paid_out = 1 WHERE id = ?').bind(rental.id).run();
   await logEvent(env.DB, 'money.payout', { rental: rental.id, user: owner.id, cents: payoutOf(rental), data: { acct: owner.stripe_account_id } });
   return true;
@@ -160,18 +172,22 @@ export async function flushPendingPayouts(env: Env, owner: User): Promise<number
   let n = 0;
   for (const r of rows.results) {
     if (payoutOf(r) <= 0) continue;
-    await s.transfers.create({ amount: payoutOf(r), currency: 'usd', destination: owner.stripe_account_id, transfer_group: r.id, metadata: { rental_id: r.id } }, { idempotencyKey: `payout_${r.id}` });
-    await env.DB.prepare('UPDATE rentals SET paid_out = 1 WHERE id = ?').bind(r.id).run();
-    await logEvent(env.DB, 'money.payout', { rental: r.id, user: owner.id, cents: payoutOf(r), data: { acct: owner.stripe_account_id, late: true } });
-    n++;
+    try { /* one failed transfer never blocks the others or the page (12/1) */
+      await transferFor(s, { amount: payoutOf(r), destination: owner.stripe_account_id, pi: r.combo_pi || r.stripe_payment_intent, group: r.id, metadata: { rental_id: r.id }, key: `payout_${r.id}` });
+      await env.DB.prepare('UPDATE rentals SET paid_out = 1 WHERE id = ?').bind(r.id).run();
+      await logEvent(env.DB, 'money.payout', { rental: r.id, user: owner.id, cents: payoutOf(r), data: { acct: owner.stripe_account_id, late: true } });
+      n++;
+    } catch (e) { await logErr(env.DB, 'payout flush', e, { rental: r.id, user: owner.id }); }
   }
   // extra days from extensions (captured, not yet sent)
-  const xs = await env.DB.prepare(`SELECT x.id, x.rental_id, COALESCE(x.payout_cents, x.rent_cents) rent_cents FROM rental_extensions x JOIN rentals r ON r.id = x.rental_id WHERE r.owner_id = ? AND x.status = 'confirmed' AND x.paid_out = 0 AND x.rent_cents > 0 AND x.total_cents >= 50 AND x.stripe_payment_intent IS NOT NULL`).bind(owner.id).all<{ id: string; rental_id: string; rent_cents: number }>().catch(() => ({ results: [] as { id: string; rental_id: string; rent_cents: number }[] }));
+  const xs = await env.DB.prepare(`SELECT x.id, x.rental_id, x.stripe_payment_intent pi, COALESCE(x.payout_cents, x.rent_cents) rent_cents FROM rental_extensions x JOIN rentals r ON r.id = x.rental_id WHERE r.owner_id = ? AND x.status = 'confirmed' AND x.paid_out = 0 AND x.rent_cents > 0 AND x.total_cents >= 50 AND x.stripe_payment_intent IS NOT NULL`).bind(owner.id).all<{ id: string; rental_id: string; pi: string | null; rent_cents: number }>().catch(() => ({ results: [] as { id: string; rental_id: string; pi: string | null; rent_cents: number }[] }));
   for (const x of xs.results) {
-    await s.transfers.create({ amount: x.rent_cents, currency: 'usd', destination: owner.stripe_account_id, transfer_group: x.rental_id, metadata: { rental_id: x.rental_id, ext_id: x.id } }, { idempotencyKey: `payout_${x.id}` });
-    await env.DB.prepare('UPDATE rental_extensions SET paid_out = 1 WHERE id = ?').bind(x.id).run();
-    await logEvent(env.DB, 'money.payout', { rental: x.rental_id, user: owner.id, cents: x.rent_cents, data: { ext: x.id, late: true } });
-    n++;
+    try {
+      await transferFor(s, { amount: x.rent_cents, destination: owner.stripe_account_id, pi: x.pi, group: x.rental_id, metadata: { rental_id: x.rental_id, ext_id: x.id }, key: `payout_${x.id}` });
+      await env.DB.prepare('UPDATE rental_extensions SET paid_out = 1 WHERE id = ?').bind(x.id).run();
+      await logEvent(env.DB, 'money.payout', { rental: x.rental_id, user: owner.id, cents: x.rent_cents, data: { ext: x.id, late: true } });
+      n++;
+    } catch (e) { await logErr(env.DB, 'payout flush ext', e, { rental: x.rental_id, user: owner.id }); }
   }
   /* settled claims owed to this owner */
   const cs = await env.DB.prepare(`SELECT * FROM claims WHERE owner_id = ? AND settled_at IS NOT NULL AND owner_due_cents > 0 AND paid_out = 0 AND payout_ok = 1`).bind(owner.id).all<Claim>().catch(() => ({ results: [] as Claim[] }));
