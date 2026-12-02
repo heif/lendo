@@ -12,7 +12,8 @@
     "cf-typegen": "wrangler types",
     "hoods:fetch": "node scripts/fetch-nta.mjs",
     "hoods:seed": "wrangler d1 execute lendo --remote --file data/hoods.sql",
-    "hoods:seed:local": "wrangler d1 execute lendo --local --file data/hoods.sql"
+    "hoods:seed:local": "wrangler d1 execute lendo --local --file data/hoods.sql",
+    "test": "vitest run"
   },
   "dependencies": {
     "@turf/boolean-point-in-polygon": "^7.4.0",
@@ -21,8 +22,10 @@
     "stripe": "^17.0.0"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.2",
     "@cloudflare/workers-types": "^5.0.0",
     "typescript": "^5.6.0",
+    "vitest": "^5.1.2",
     "wrangler": "^4.0.0"
   }
 }

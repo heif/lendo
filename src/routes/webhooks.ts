@@ -28,6 +28,8 @@ webhooks.post('/webhooks/stripe', async (c) => {
   const raw = await c.req.text();
   let ev: Stripe.Event;
   try { ev = await s.webhooks.constructEventAsync(raw, sig, c.env.STRIPE_WEBHOOK_SECRET); } catch (e) { await logEvent(c.env.DB, 'stripe.bad_signature', {}); return c.text('bad signature', 400); }
+  /* Stripe sends an event again when it isn't sure we got it: one that finished here is never run twice (marked at the end, so a run that failed halfway is retried) */
+  if (await c.env.DB.prepare('SELECT 1 FROM events WHERE kind = ? AND data = ? LIMIT 1').bind('stripe.done', ev.id).first().catch(() => null)) return c.json({ received: true, dup: true });
   { const o: any = ev.data.object; await logEvent(c.env.DB, 'stripe.' + ev.type, { rental: o?.metadata?.rental_id || o?.client_reference_id || null, cents: o?.amount_total ?? o?.amount ?? null, data: { id: ev.id, obj: o?.id, ext: o?.metadata?.ext_id ?? null } }); }
   if (ev.type === 'checkout.session.completed') {
     const cs = ev.data.object as Stripe.Checkout.Session;
@@ -60,6 +62,7 @@ webhooks.post('/webhooks/stripe', async (c) => {
     /* bank dispute (chargeback): evidence file onto it, admin told, guarantee cap applied when it closes (claims.ts) */
     try { await onDispute(c.env, ev.data.object as Stripe.Dispute, ev.type); } catch (e) { await logErr(c.env.DB, 'dispute webhook', e); }
   }
+  await logEvent(c.env.DB, 'stripe.done', { data: ev.id });
   return c.json({ received: true });
 });
 
@@ -105,6 +108,8 @@ async function blooioInbound(c: Context<{ Bindings: Env; Variables: Vars }>) {
 webhooks.post('/webhooks/linq', async (c) => {
   try {
     const raw = await c.req.text();
+    /* no secret = refuse (12/2): never take unsigned texts in production; only local dev may post unsigned */
+    if (!c.env.LINQ_WEBHOOK_SECRET && !/^(localhost|127\.0\.0\.1)$/.test(new URL(c.req.url).hostname)) { await logEvent(c.env.DB, 'linq.no_secret', {}); return c.text('not configured', 501); }
     if (c.env.LINQ_WEBHOOK_SECRET && !(await linqVerify(c.env.LINQ_WEBHOOK_SECRET, k => c.req.header(k), raw))) return c.text('bad signature', 401);
     let j: any; try { j = JSON.parse(raw); } catch { return c.text('bad json', 400); }
     const m = linqParse(j);
