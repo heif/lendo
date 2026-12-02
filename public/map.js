@@ -637,11 +637,16 @@
   function inLiveCity(lng, lat) { return !PL || PL.cities.some(function (ct) { return ct.live && Math.abs(lng - ct.lng) < 0.45 && Math.abs(lat - ct.lat) < 0.3; }); }
   function nudgeCity() {
     var h = $('scHood'); h.classList.add('nudge');
-    var tip = document.createElement('div'); tip.className = 'citytip'; tip.innerHTML = (CFG.visitorCity ? 'Not in ' + CFG.visitorCity + ' yet. ' : '') + 'You’re seeing <b>NYC</b> — tap to switch city'; document.querySelector('.mapwrap').appendChild(tip);
+    /* no city name from the network guess: phone carriers' IPs often place you far away (Scott, 12/2: "Not in Thornton yet" while in Chelsea) */
+    var tip = document.createElement('div'); tip.className = 'citytip'; tip.innerHTML = 'You’re seeing <b>NYC</b> · tap the neighborhood button to switch city'; document.querySelector('.mapwrap').appendChild(tip);
     var off = function () { h.classList.remove('nudge'); tip.remove(); h.removeEventListener('click', off); }; h.addEventListener('click', off); setTimeout(off, 9000);
   }
-  if (CFG.away && !RESTORED) loadPlaces(nudgeCity);
-  if (!RESTORED && !CFG.hasHome && !CFG.away) navigator.geolocation && navigator.geolocation.getCurrentPosition(function (p) { loadPlaces(function () { if (inLiveCity(p.coords.longitude, p.coords.latitude)) map.jumpTo({ center: [p.coords.longitude, p.coords.latitude], zoom: 15 }); else nudgeCity(); }); }, function () {}, { timeout: 4000 });
+  /* device location decides; the network guess (CFG.away) only matters when the device won't say (12/2) */
+  if (!RESTORED && !CFG.hasHome) {
+    var noGps = function () { if (CFG.away) loadPlaces(nudgeCity); };
+    if (navigator.geolocation) navigator.geolocation.getCurrentPosition(function (p) { loadPlaces(function () { if (inLiveCity(p.coords.longitude, p.coords.latitude)) map.jumpTo({ center: [p.coords.longitude, p.coords.latitude], zoom: 15 }); else nudgeCity(); }); }, noGps, { timeout: 4000 });
+    else noGps();
+  }
 
   // ---- §4 neighborhoods: faint outlines, dim hoods with zero listings ----
   function addHoods() {

@@ -618,7 +618,7 @@ img.uav{background:#ddd}
 .pcard-more .ps-th img{width:100%;height:100%;object-fit:contain}
 @media (max-width:420px){.scope-hood.crumb .cr-city{display:none}.scope-hood.crumb{max-width:200px;gap:5px;padding-left:12px!important}}
 
-.citytip{white-space:normal!important;width:max-content;max-width:calc(100vw - 32px);text-align:center}
+.citytip{white-space:normal!important;width:auto;max-width:none;left:16px;right:16px;transform:none;text-align:center}.citytip::before{display:none}
 
 /* item card: no header strips; owner orbit on the right; RENT IT sign CTA (prototype) */
 .pcard-orb{position:absolute!important;right:10px;top:8px}
