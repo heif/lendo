@@ -1,7 +1,7 @@
 import type { Env, User } from './env';
 import { geocodePlace } from './geo';
 import { assignHood } from './hoods';
-import { fuzz } from './util';
+import { fuzz, HOOD_FUZZ } from './util';
 import { logEvent } from './log';
 
 import { hoodAt } from './hoods';
@@ -89,4 +89,21 @@ export async function setUserWhere(env: Env, u: User, place: string, by: string,
   for (const o of orphans.results) { const [fl, fg] = fuzz(g.lat, g.lng); await env.DB.prepare('UPDATE listings SET lat = ?, lng = ?, hood = COALESCE(hood, ?) WHERE id = ?').bind(fl, fg, me?.hood || null, o.id).run(); try { await assignHood(env, 'listings', o.id, fl, fg); } catch {} }
   await logEvent(env.DB, 'profile.where', { user: u.id, data: { place: p, by, lat: g.lat, lng: g.lng, hood: me?.hood || null, fixed: orphans.results.length } });
   return { lat: g.lat, lng: g.lng, hood: me?.hood || g.hood || null, cross: g.cross, fixed: orphans.results.length };
+}
+
+/* Neighborhood only (Scott, 12/5): the listing flow asks for a neighborhood and nothing finer. The map spot is that
+   neighborhood's own point, cross streets and address are cleared (they'd be for somewhere else), and pins get the wide
+   HOOD_FUZZ. The exact place is agreed by text once a rental is confirmed (handoff "when and where"). Null if it can't be found */
+export async function setUserHood(env: Env, u: User, hoodRaw: string): Promise<{ lat: number; lng: number; hood: string; same: boolean } | null> {
+  const typed = hoodRaw.replace(/\s+/g, ' ').trim().slice(0, 60); if (typed.length < 2) return null;
+  /* same neighborhood they already have a spot in: nothing changes (their saved home stays as it is) */
+  if (u.hood && u.lat != null && u.lng != null && u.hood.trim().toLowerCase() === typed.toLowerCase()) return { lat: u.lat, lng: u.lng, hood: u.hood, same: true };
+  const g = await geocodePlace(env, typed); if (!g) return null;
+  const h = await hoodAt(env, g.lat, g.lng).catch(() => null), hood = h?.name || typed;
+  await env.DB.prepare('UPDATE users SET lat = ?, lng = ?, hood = ?, hood_id = COALESCE(?, hood_id), cross_streets = NULL, address = NULL, mapbox_id = NULL, geocoded_at = NULL WHERE id = ?')
+    .bind(g.lat, g.lng, hood, h?.id ?? null, u.id).run();
+  const orphans = await env.DB.prepare('SELECT id FROM listings WHERE owner_id = ? AND lat IS NULL').bind(u.id).all<{ id: string }>();
+  for (const o of orphans.results) { const [fl, fg] = fuzz(g.lat, g.lng, HOOD_FUZZ); await env.DB.prepare('UPDATE listings SET lat = ?, lng = ?, hood = COALESCE(hood, ?) WHERE id = ?').bind(fl, fg, hood, o.id).run(); try { await assignHood(env, 'listings', o.id, fl, fg); } catch {} }
+  await logEvent(env.DB, 'profile.where', { user: u.id, data: { place: typed, by: 'hood', lat: g.lat, lng: g.lng, hood, fixed: orphans.results.length } });
+  return { lat: g.lat, lng: g.lng, hood, same: false };
 }
