@@ -4,13 +4,13 @@ import type { Env, User } from './env';
 import { logEvent } from './log';
 import { userByPhone, listingById } from './db';
 import { ensureValue } from './value';
-import { ensureCare, ensureShort } from './shortname';
+import { ensureCare, ensureShort, shortGuess } from './shortname';
 import { textUser } from './blooio';
 import { nearestHood } from './weekly';
 import { isGrade } from './grade';
 import { checkListingPhoto } from './photo-check';
 import { assignSlug, assignHandle, assignCode } from './urls';
-import { id, now, fuzz, weekDefault, shortName } from './util';
+import { id, now, fuzz, HOOD_FUZZ, weekDefault, shortName } from './util';
 import { hoodFor, geocodePlace } from './geo';
 import { emojiFor } from './emoji';
 import { assignHood } from './hoods';
@@ -40,7 +40,9 @@ export async function createListing(env: Env, ctx: { waitUntil(p: Promise<unknow
     if (!u.lat) await env.DB.prepare('UPDATE users SET lat = ?, lng = ?, hood = COALESCE(hood, ?) WHERE id = ?').bind(lat, lng, g.hood, u.id).run();
   }
   const lid = id('l');
-  const [flat, flng] = !isNaN(lat) ? fuzz(lat, lng) : [null, null];
+  /* the owner gave only a neighborhood (no GPS point, no cross streets, no address): the pin lands somewhere in it, not on its center */
+  const hoodOnly = !fromGps && !u.cross_streets && !u.address;
+  const [flat, flng] = !isNaN(lat) ? fuzz(lat, lng, hoodOnly ? HOOD_FUZZ : undefined) : [null, null];
   const desc = (n.description || '').trim().slice(0, 600) || null;
   const name = n.name.trim().slice(0, 80);
   await env.DB.prepare('INSERT INTO listings (id, owner_id, name, description, price_cents, week_cents, status, hood, lat, lng, emoji, mapbox_id, geocoded_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
@@ -57,6 +59,7 @@ export async function createListing(env: Env, ctx: { waitUntil(p: Promise<unknow
       }
     }
   } catch (e) { console.warn('admin new-item text', e); }
+  ctx.waitUntil(welcomePosted(env, u, name, hood ?? null).catch(e => console.warn('welcome after listing', e)));
   if (isGrade(n.grade) && n.grade !== 'A') await env.DB.prepare('UPDATE listings SET grade = ? WHERE id = ?').bind(n.grade, lid).run().catch(() => {});
   if (flat != null) { try { await assignHood(env, 'listings', lid, lat, lng); if (!u.hood_id) await assignHood(env, 'users', u.id, lat, lng); } catch (e) { console.warn('hood assign', e); } }
   let pos = 0, firstKey: string | null = null;
@@ -72,4 +75,16 @@ export async function createListing(env: Env, ctx: { waitUntil(p: Promise<unknow
   /* AI value right after listing, in the background (Scott, 11/26) — never holds up the page; the cron retries if the AI doesn't answer */
   ctx.waitUntil((async () => { const l = await listingById(env.DB, lid); if (l) await Promise.all([ensureValue(env, l), ensureShort(env, l), ensureCare(env, l)]); })().catch(e => console.warn('value at listing', e)));
   return lid;
+}
+
+/* Someone who signed up in the middle of listing got only "Got it · back to your listing" (webhooks.ts, Scott 12/5).
+   Their welcome comes here, once, with their first posted item. `signup.welcomed` is written first so a batch of items sends one text */
+export async function welcomePosted(env: Env, u: User, name: string, hood: string | null): Promise<boolean> {
+  const due = await env.DB.prepare(`SELECT 1 FROM events WHERE kind = 'signup.welcome_due' AND user_id = ? LIMIT 1`).bind(u.id).first();
+  if (!due) return false;
+  const done = await env.DB.prepare(`SELECT 1 FROM events WHERE kind = 'signup.welcomed' AND user_id = ? LIMIT 1`).bind(u.id).first();
+  if (done) return false;
+  await logEvent(env.DB, 'signup.welcomed', { user: u.id });
+  await textUser(env, u, `Your ${shortGuess(name)} is live${hood ? ' in ' + hood : ''}! Welcome to Lendo`, 'login');
+  return true;
 }

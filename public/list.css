@@ -430,3 +430,18 @@ a.dn2-tray{text-decoration:none;color:var(--ink)}
 /* posted: the cutout sizes to the item, no empty band above a wide thing (Scott, 11/25) */
 .dn2-img.cut{width:auto;height:auto;max-width:300px;max-height:240px;min-width:120px}
 .dn2-tray{margin-top:10px}
+
+/* listing flow, 12/5: neighborhood-only sheet, LAST STEP stamp, progress bar beside the photo, earnings tip under the price card */
+.where-in{position:relative}
+.where-in p.where-note,.where-note{display:flex;align-items:center;gap:6px;margin:0 0 12px;font-size:14px;font-weight:800;color:var(--green,#1E6B35)}
+.where-note svg{flex:none}
+.q-stamp{position:absolute;top:-15px;right:14px;transform:rotate(-6deg);border:3.5px solid var(--orange,#FF4F00);background:var(--cream,#F5F3EE);color:var(--orange,#FF4F00);border-radius:8px;padding:3px 10px;font-size:15px;font-weight:900;letter-spacing:.08em;line-height:1.2}
+.q-done .q-prog{height:8px;border-radius:4px;margin:0 0 2px}
+.q-done .q-prog i{border-radius:4px}
+.q-tip{margin:18px 4px 0;text-align:center}
+.q-tip[hidden]{display:none}
+.q-tip-pill{display:inline-flex;align-items:center;gap:12px;background:var(--mint,#E3F1E4);color:var(--green,#1E6B35);border-radius:20px;padding:11px 20px 11px 14px;text-align:left}
+.q-tip-pill i{flex:none;width:34px;height:34px;border-radius:50%;background:var(--green,#1E6B35);color:#fff;display:grid;place-items:center;font-style:normal;font-size:22px;font-weight:900;line-height:1}
+.q-tip-pill span{display:flex;flex-direction:column;font-size:16px;font-weight:900;line-height:1.15}
+.q-tip-pill b{font-size:28px;font-weight:900;letter-spacing:-.02em}
+.q-tip small{display:block;margin-top:8px;font-size:12px;color:var(--mute,#6F6A60)}

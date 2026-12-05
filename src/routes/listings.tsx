@@ -8,7 +8,7 @@ import { Hono } from 'hono';
 import { cutoutUrl } from '../lib/cutout';
 import { smsHref } from '../lib/blooio';
 import { logErr, logEvent } from '../lib/log';
-import { setUserWhere, tidyCross } from '../lib/where';
+import { setUserHood, setUserWhere, tidyCross } from '../lib/where';
 import { localToday } from '../lib/util';
 import { checkListingPhoto } from '../lib/photo-check';
 import { Grade, GRADES, GRADE_WORD, isGrade, shownGrade } from '../lib/grade';
@@ -68,6 +68,7 @@ const listPage = async (c: any) => {
             <button type="button" class="stk1-snap" id="stkSnap"><i dangerouslySetInnerHTML={{ __html: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h1.5a2 2 0 0 0 1.8-1.1l.4-.8A2 2 0 0 1 10.5 4h3a2 2 0 0 1 1.8 1.1l.4.8A2 2 0 0 0 17.5 7H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z" /><circle cx="12" cy="13" r="3.4" /></svg>' }} />Take a photo of mine instead</button>
             <div class="stk1-pr" id="stkPr"><button type="button" class="stk1-pm" data-d="-1" aria-label="Lower price">−</button><span class="stk1-tag"><b id="stkPv">$8</b><small>/day</small></span><button type="button" class="stk1-pm" data-d="1" aria-label="Raise price">+</button></div>
             <div class="stk1-note" id="stkRange"></div>
+            <div class="q-tip" id="stkTip" hidden></div>
             </div>
             <div id="stkAbout" hidden>
               <div class="stk1-about"><span id="stkAbT"></span><div><div class="stk1-lbl" style="margin:0">About yours</div><b id="stkAbN"></b></div></div>
@@ -143,6 +144,7 @@ const listPage = async (c: any) => {
         <div class="lf-scroll">
           <div class="q-top"><button type="button" class="q-ph" id="qPh" aria-label="Retake photo"><img id="qImg" alt="" /><i class="q-id" id="qId" hidden aria-label="Identifying"><span class="dots"><i>.</i><i>.</i><i>.</i></span></i><span>↻</span></button><div class="q-done" id="qDone"></div></div>
           <div class="q-card" id="qCard"></div>
+          <div class="q-tip" id="qTip" hidden></div>
         </div>
       </section>
       {/* done */}
@@ -284,7 +286,11 @@ listings.get('/api/stock', async (c) => {
 /* where your things are (asked before posting when there's no GPS and no saved spot) */
 listings.post('/api/me/where', async (c) => {
   const u = c.get('user'); if (!u) return c.json({ error: 'login' }, 401);
-  const b = await c.req.json<{ place?: string; lat?: number; lng?: number; cross?: string }>().catch(() => ({} as any));
+  const b = await c.req.json<{ place?: string; lat?: number; lng?: number; cross?: string; hood?: string }>().catch(() => ({} as any));
+  if (typeof b.hood === 'string') { /* listing flow: a neighborhood is all that's asked (Scott, 12/5) */
+    const h = await setUserHood(c.env, u, b.hood);
+    return h ? c.json({ ok: true, hood: h.hood, cross: null, lat: h.lat, lng: h.lng }) : c.json({ error: 'notfound' }, 404);
+  }
   if (typeof b.cross === 'string') { /* the person fixes the public cross streets by hand: same uniform style, never a street address */
     const x = tidyCross(b.cross); if (!x) return c.json({ error: 'cross' }, 400);
     await c.env.DB.prepare('UPDATE users SET cross_streets = ? WHERE id = ?').bind(x, u.id).run(); await logEvent(c.env.DB, 'profile.cross', { user: u.id, data: { cross: x } });

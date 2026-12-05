@@ -45,8 +45,10 @@ export function fmtRange(a: string, b: string): string {
 }
 
 // ~100 m fuzz so the map never shows a doorstep
-export function fuzz(lat: number, lng: number): [number, number] {
-  const r = 0.0009, a = Math.random() * Math.PI * 2, d = Math.random() * r;
+/* r = how far the public pin may sit from the real point, in degrees (0.0009 ≈ 100 m). HOOD_FUZZ: the owner gave only a neighborhood (Scott, 12/5) */
+export const HOOD_FUZZ = 0.004;
+export function fuzz(lat: number, lng: number, r = 0.0009): [number, number] {
+  const a = Math.random() * Math.PI * 2, d = Math.random() * r;
   return [lat + Math.cos(a) * d, lng + Math.sin(a) * d / Math.cos(lat * Math.PI / 180)];
 }
 

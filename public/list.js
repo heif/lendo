@@ -7,31 +7,48 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
 // Snap-flow: ideas → camera (1 photo) → one question at a time (card stack; sign-up after the item questions) → done. Minimal copy. Config: window.LENDO_LIST = { minPrice, hood, shareUrl, hasGps }.
 (function () {
   var CFG = window.LENDO_LIST || {}, MIN = CFG.minPrice || 1;
-  /* Where are the things kept? (Scott, 11/24) Someone listing from the office must not get their stuff pinned at the office.
-     Home saved and you're there (or no GPS) → nothing to ask. Otherwise one chunky question before posting: Home / Here / Somewhere else */
-  function needWhere(go) {
+  /* Where are the things kept? Neighborhood only (Scott, 12/5): one question, nothing finer than a neighborhood, and it says the address is never shown.
+     Home saved and you're there (or no GPS) → nothing to ask. The exact place is agreed by text once a rental is confirmed */
+  var LOCK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  var escA = function (x) { return String(x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  function needWhere(go) { needWhere0(function () { needName(go); }); }
+  function needWhere0(go) {
     if (!CFG.user || CFG.whereOk) { go(); return; }
     var g = window._gps, h = CFG.home, far = g && h && Math.hypot(g[0] - h.lat, (g[1] - h.lng) * 0.76) > 0.006;
     if (h && !far) { CFG.whereOk = true; go(); return; }
-    var esc = function (x) { return String(x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
     var o = document.createElement('div'); o.className = 'where-sh';
-    o.innerHTML = '<div class="where-in"><b>Where are these kept?</b><p>Only the area shows on the map</p>'
-      + '<div class="where-opts">' + (h ? '<button type="button" class="where-opt" data-w="home"><i>🏠</i><span>Home<small>' + esc(h.label || 'your saved spot') + '</small></span></button>' : '')
-      + (g ? '<button type="button" class="where-opt" data-w="here"><i>📍</i><span>Right here<small>where you are now</small></span></button>' : '')
-      + (g || h ? '<button type="button" class="where-opt" data-w="else"><i>✎</i><span>Somewhere else<small>type cross streets or ZIP</small></span></button>' : '') + '</div>'
-      + '<form' + (g || h ? ' hidden' : '') + '><input name="p" placeholder="e.g. W 29th & 9th Ave" autocomplete="street-address" enterkeyhint="done" required minlength="2"><button class="cta" type="submit">PUT IT ON THE MAP</button></form>'
-      + (g || h ? '' : '<button type="button" class="lnk where-gps">📍 Use my location</button>') + '<small class="where-err" hidden>Couldn’t find that · try cross streets + neighborhood</small></div>';
-    document.body.appendChild(o); var inp = o.querySelector('input'), fm = o.querySelector('form'); if (!fm.hidden) setTimeout(function () { inp.focus(); }, 50);
-    function done() { CFG.whereOk = true; o.remove(); go(); }
-    o.querySelector('.where-opts').addEventListener('click', function (e) { var b = e.target.closest('.where-opt'); if (!b) return;
-      if (b.dataset.w === 'home') { window._gps = null; done(); } else if (b.dataset.w === 'here') done();
-      else { o.querySelector('.where-opts').hidden = true; fm.hidden = false; inp.focus(); } });
+    o.innerHTML = '<div class="where-in"><b>Neighborhood?</b>'
+      + '<form><input name="p" aria-label="Neighborhood" placeholder="West Village" value="' + escA(CFG.hood || '') + '" autocomplete="off" autocapitalize="words" enterkeyhint="done" required minlength="2" maxlength="60">'
+      + '<p class="where-note">' + LOCK + '<span>Never your address</span></p>'
+      + '<button class="cta" type="submit">NEXT</button></form>'
+      + '<small class="where-err" hidden>Couldn’t find that · check the spelling</small></div>';
+    document.body.appendChild(o); var inp = o.querySelector('input'), fm = o.querySelector('form'); if (!inp.value) setTimeout(function () { inp.focus(); }, 50);
     fm.addEventListener('submit', function (e) { e.preventDefault(); var bt = o.querySelector('.cta'); bt.disabled = true; bt.textContent = 'FINDING…';
-      fetch('/api/me/where', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ place: inp.value }) }).then(function (r) { return r.json(); }).then(function (j) { if (j && j.ok) { window._gps = null; CFG.home = { lat: j.lat, lng: j.lng, label: inp.value }; done(); } else throw 0; })
-        .catch(function () { bt.disabled = false; bt.textContent = 'PUT IT ON THE MAP'; o.querySelector('.where-err').hidden = false; }); });
-    var gb = o.querySelector('.where-gps'); if (gb) gb.addEventListener('click', function () { if (!navigator.geolocation) return; navigator.geolocation.getCurrentPosition(function (p) { window._gps = [p.coords.latitude, p.coords.longitude]; done(); }, function () { var er = o.querySelector('.where-err'); er.hidden = false; er.textContent = 'Location is off · type cross streets or a ZIP'; }); });
+      fetch('/api/me/where', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hood: inp.value }) }).then(function (r) { return r.json(); })
+        .then(function (j) { if (!(j && j.ok)) throw 0; window._gps = null; /* the pin comes from the neighborhood, not from where the phone is */ CFG.home = { lat: j.lat, lng: j.lng, label: j.hood }; CFG.hood = j.hood; CFG.whereOk = true; o.remove(); go(); })
+        .catch(function () { bt.disabled = false; bt.textContent = 'NEXT';
+          /* never a dead end: the same answer twice is kept as typed (no map spot from it) and the listing goes on */
+          if (missed === inp.value.trim()) { var on = function () { CFG.hood = missed; CFG.whereOk = true; o.remove(); go(); }; fetch('/api/auth/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hood: missed }) }).then(on, on); return; }
+          missed = inp.value.trim(); o.querySelector('.where-err').hidden = false; }); });
+    var missed = null;
     o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
   }
+  /* First name, the last step before anything is posted (Scott, 12/5): someone who logged in mid-listing was never asked.
+     Only shows when the account has no name yet */
+  function needName(go) {
+    var me = ME || CFG.user; if (!me || me.name) { go(); return; }
+    var o = document.createElement('div'); o.className = 'where-sh';
+    o.innerHTML = '<div class="where-in"><span class="q-stamp">LAST STEP</span><b>Your first name</b>'
+      + '<form><input name="n" aria-label="First name" autocomplete="given-name" autocapitalize="words" enterkeyhint="done" required maxlength="40"><button class="cta" type="submit">LIST IT</button></form></div>';
+    document.body.appendChild(o); var inp = o.querySelector('input'); setTimeout(function () { inp.focus(); }, 50);
+    o.querySelector('form').addEventListener('submit', function (e) { e.preventDefault(); var v = inp.value.trim(); if (!v) return; var bt = o.querySelector('.cta'); bt.disabled = true;
+      var fin = function () { me.name = v; if (CFG.user) CFG.user.name = v; o.remove(); go(); };
+      fetch('/api/auth/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: v }) }).then(fin, fin); });
+    o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
+  }
+  /* what an item could earn in a year: rented 2 days every 6 weeks (17.4 days), after the 15% fee, to the nearest $5 */
+  function earnTip(price) { var y = Math.round(price * 17.4 * 0.85 / 5) * 5; return price > 0 && y > 0 ? '<div class="q-tip-pill"><i>!</i><span><b>~$' + y + '/yr</b>if rented every 6 weeks</span></div><small>Estimate · 2 days each time · after Lendo’s 15% fee</small>' : ''; }
+  function setTip(el, price) { if (!el) return; var h = earnTip(price); el.innerHTML = h; el.hidden = !h; }
   var $ = function (id) { return document.getElementById(id); };
   // [icon key (same drawn icons as the map's wanted ghosts), name, $/day]
   var IDEAS = [['drill', 'Drill', 8], ['tent', 'Tent', 15], ['projector', 'Projector', 18], ['mixer2', 'Stand mixer', 10], ['speaker', 'Party speaker', 14], ['ladder', 'Ladder', 9], ['bike', 'Bike', 20], ['camera', 'Camera', 25], ['guitar', 'Guitar', 12], ['stroller2', 'Stroller', 10], ['pwasher', 'Pressure washer', 22],
@@ -172,7 +189,7 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     $('stkNote').hidden = !(x.imgs && x.imgs.length); $('stkNote').textContent = x.imgs && x.imgs.length > 1 ? 'Tap the closest one · or snap yours' : 'Or snap yours';
     /* the owner sets the price right here: big tag with − / +, plus a typical range for this kind of thing */
     $('stkPv').textContent = '$' + x.price; var base = x.custom ? (x.ideaPrice || 0) : (x.basePrice || x.price);
-    $('stkRange').textContent = 'Your price' + (base ? ' · typical $' + Math.max(MIN, Math.round(base * 0.7)) + '–' + Math.round(base * 1.4) : '');
+    $('stkRange').textContent = 'Your price' + (base ? ' · typical $' + Math.max(MIN, Math.round(base * 0.7)) + '–' + Math.round(base * 1.4) : ''); setTip($('stkTip'), x.price);
     $('stkGo').hidden = false; $('stkGo').textContent = x.about ? (stk.slice(si + 1).some(function (y) { return !y.yes && !y.snap && !y.skip; }) ? 'NEXT THING →' : 'DONE →') : '✓ LOOKS LIKE MINE'; $('stkGo').disabled = !im; $('stkSnap').hidden = !!x.about || !!x.imgs; /* photos → "📷 Mine" tile; no photo → Snap yours tile */ $('stkSkip').hidden = false;
   }
   function stkNext() { si++; while (si < stk.length && (stk[si].yes || stk[si].snap || stk[si].skip)) si++; if (si < stk.length) { stkOne(); stkPump(); return; }
@@ -254,7 +271,7 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
   $('stkBrand').addEventListener('blur', function () { var el = this; setTimeout(function () { $('stkAc').hidden = true; var x = stk[si]; if (x && step === 'stk' && $('stkAll').hidden) stkSet(x, el.value.trim()); }, 150); });
   $('stkDet').addEventListener('input', function () { if (stk[si]) stk[si].det = this.value; });
   $('stkDet').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
-  $('stkPr').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b || !stk[si]) return; var x = stk[si]; x.price = Math.max(0, x.price + (+b.dataset.d)); if (x.price > 0 && x.price < MIN) x.price = (+b.dataset.d) < 0 ? 0 : MIN; $('stkPv').textContent = '$' + x.price; });
+  $('stkPr').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b || !stk[si]) return; var x = stk[si]; x.price = Math.max(0, x.price + (+b.dataset.d)); if (x.price > 0 && x.price < MIN) x.price = (+b.dataset.d) < 0 ? 0 : MIN; $('stkPv').textContent = '$' + x.price; setTip($('stkTip'), x.price); });
   $('stkGr').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b || !stk[si]) return; stk[si].grade = b.dataset.g; stkOne(); });
   $('stkAc').addEventListener('mousedown', function (e) { e.preventDefault(); }); /* keep focus so the tap lands */
   $('stkAc').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; var t = b.dataset.t; $('stkBrand').value = t; $('stkAc').hidden = true; var cx = stk[si]; if (cx && cx.custom && window.LENDO_AC) { cx.idea = ''; for (var kk in window.LENDO_AC) if (window.LENDO_AC[kk].indexOf(t) > -1) { cx.idea = kk; var iw = IDEAS.filter(function (i) { return i[1] === kk; })[0]; if (iw) { cx.price = Math.max(MIN, iw[2]); cx.ideaPrice = iw[2]; } break; } } stkSet(cx, t); $('stkBrand').blur(); });
@@ -526,7 +543,7 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     $('again').lastChild.textContent = 'List more stuff';
     $('dnSub').textContent = shots.length === 1 ? 'Live on the map — neighbors can rent it now' : 'Live on the map — neighbors can rent them now';
     /* came straight here from login (Scott, 11/29): the item first, then name and the rest */
-    if (CFG.user && (!CFG.user.name || !CFG.user.email) && !$('dnNext')) { var nb = document.createElement('a'); nb.id = 'dnNext'; nb.className = 'btn pri full'; nb.style.margin = '14px 0 4px'; nb.href = '/welcome?next=' + encodeURIComponent(L0 ? (L0.url || '/i/' + L0.id) : '/me'); nb.textContent = 'NEXT · YOUR NAME'; $('dnSub').insertAdjacentElement('afterend', nb); }
+    if (CFG.user && (!CFG.user.name || !CFG.user.email) && !$('dnNext')) { var nb = document.createElement('a'); nb.id = 'dnNext'; nb.className = 'btn pri full'; nb.style.margin = '14px 0 4px'; nb.href = '/welcome?next=' + encodeURIComponent(L0 ? (L0.url || '/i/' + L0.id) : '/me'); nb.textContent = CFG.user.name ? 'NEXT · YOUR EMAIL' : 'NEXT · YOUR NAME'; $('dnSub').insertAdjacentElement('afterend', nb); }
 
     var L = (j && j.listed) || [], one = shots.length === 1 && L[0], minP = Math.min.apply(null, shots.map(function (s) { return s.price; }));
     var text = one ? 'Renting out my ' + shots[0].name.trim().toLowerCase() + ' — $' + shots[0].price + '/day' + (CFG.hood ? ', pickup in ' + CFG.hood : '') : 'Renting out ' + shots.length + ' things' + (CFG.hood ? ' in ' + CFG.hood : '') + ', from $' + minP + '/day', url = one ? (L[0].url || location.origin + '/i/' + L[0].id) : CFG.shareUrl, full = text + ' ' + url, enc = encodeURIComponent(full);
@@ -598,25 +615,24 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
   $('again').addEventListener('click', function () { shots = []; picked = []; QI = 0; t0 = Date.now(); renderIdeas(); show('cam'); });
 
   // ---- one question at a time (card stack). Item questions first, then sign-up (only if logged out), then list
-  var QI = 0, HAVE = false, ME = CFG.user, SIGNUP = !CFG.user, NEED = { name: !ME || !ME.name, hood: !ME || !ME.hood }, ITEMQ = { grade: 1, name: 1, price: 1, note: 1 }, PNAME = '', /* question list is fixed once known, so answering doesn't shift it */ AUTH = { phone: '', pretty: '' }, G = { A: 'Great', B: 'Good', C: 'OK', D: 'Poor', E: 'Junk' };
+  var QI = 0, HAVE = false, ME = CFG.user, SIGNUP = !CFG.user, NEED = { name: !ME || !ME.name, hood: !ME || !ME.hood || !CFG.home /* no map spot yet: the neighborhood card is where it comes from */ }, ITEMQ = { grade: 1, name: 1, price: 1, note: 1 }, PNAME = '', /* question list is fixed once known, so answering doesn't shift it */ AUTH = { phone: '', pretty: '' }, G = { A: 'Great', B: 'Good', C: 'OK', D: 'Poor', E: 'Junk' };
   function cur() { return shots[0]; }
   function qs() {
     /* questions that don't need the photo lookup come first, so the AI name/price/details are ready by the time they're asked */
     var s = cur(), L = [{ k: 'grade', line: function () { return 'Condition ' + (s.grade || 'A') + ' · ' + G[s.grade || 'A']; } }];
     var FN = { k: 'fname', line: function () { return (ME && ME.name) || PNAME; } };
-    if (NEED.name && !HAVE) L.push(FN); /* name before phone — unless they said they're already on Lendo */
     if (SIGNUP) L.push({ k: 'phone', line: function () { return AUTH.pretty || AUTH.phone; } }, { k: 'code', line: function () { return 'Phone confirmed'; } });
-    if (NEED.name && HAVE) L.push(FN); /* returning person whose account has no name yet */
     if (!(ME && ME.email) || NEED.email) { NEED.email = true; L.push({ k: 'email', line: function () { return (ME && ME.email) || ''; } }); } /* required: receipts + anything a text misses */
     if (NEED.hood) L.push({ k: 'hood', line: function () { return (ME && ME.hood) || ''; } });
     L.push({ k: 'name', line: function () { return s.name || '…'; } }, { k: 'price', line: function () { return '$' + s.price + '/day'; } }, { k: 'note', line: function () { return s.note ? s.note : 'No details'; } });
+    if (NEED.name) L.push(FN); /* first name is the last card, right before LIST IT (Scott, 12/5) */
     return L;
   }
   function renderQ(soft) {
     var s = cur(); if (!s) { show('cam'); return; }
     var L = qs(); if (QI >= L.length) return listIt();
     var im = $('qImg'); im.src = s.cutUrl || s.url; im.className = s.cutUrl ? 'cut' : ''; $('qId').hidden = !s.pending; /* animated dots on the photo while it's being identified */
-    $('qDone').innerHTML = L.slice(0, QI).map(function (q, i) { var t = q.line(); if (q.k === 'code' || !t) return ''; return '<button type="button" class="q-line" data-i="' + i + '"><span>' + esc(t) + '</span>' + (ITEMQ[q.k] ? '<b>✎</b>' : '') + '</button>'; }).join('');
+    $('qDone').innerHTML = '<div class="q-prog"><i style="width:' + Math.round((QI + 1) / L.length * 100) + '%"></i></div>' + L.slice(0, QI).map(function (q, i) { var t = q.line(); if (q.k === 'code' || !t) return ''; return '<button type="button" class="q-line" data-i="' + i + '"><span>' + esc(t) + '</span>' + (ITEMQ[q.k] ? '<b>✎</b>' : '') + '</button>'; }).join('');
     var q = L[QI], h = '', n = 'Question ' + (QI + 1) + ' of ' + L.length;
     if (soft && (!(q.k === 'name' || q.k === 'price' || q.k === 'note') || s.touched[q.k])) return; /* identify result arrived: only refresh cards that show its guesses */
     if (q.k === 'name') h = card(n, 'What is it?', s.pending ? '<span class="dots"><i>.</i><i>.</i><i>.</i></span>' : '',
@@ -627,14 +643,14 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     if (q.k === 'note') h = card(n, 'Anything else?', '', '<textarea class="q-ta" id="qv" maxlength="400" placeholder="Model, what’s included…">' + esc(s.note || '') + '</textarea>' + (window.lendoDetails ? '<div class="dmeter" id="qMeter">' + window.lendoDetails(s.note || '') + '</div>' : '') + '<div class="q-chips"><button type="button" id="qMore">📷 Add more photos' + ((s.extra || []).length ? ' (' + s.extra.length + ')' : '') + '</button></div>', 'Next');
     if (q.k === 'phone') h = card(n, 'Your cell #', '', '<input class="q-in" id="qv" type="tel" autocomplete="tel" inputmode="tel" placeholder="(646) 555-0101" value="' + esc(AUTH.phone) + '">', 'Text me a code');
     if (q.k === 'code') h = card(n, 'Code we texted', AUTH.dev ? 'DEV code ' + AUTH.dev : '', '<input class="q-in" id="qv" inputmode="numeric" autocomplete="one-time-code" maxlength="6" style="letter-spacing:.3em">', 'Confirm');
-    if (q.k === 'fname') h = card(n, 'Your first name', '', '<input class="q-in" id="qv" autocomplete="given-name" maxlength="40" value="' + esc((ME && ME.name) || PNAME) + '">' + (!ME ? '<button type="button" class="q-have" id="qHave">Already on Lendo? Use your phone #</button>' : ''), 'Next');
+    if (q.k === 'fname') h = card(n, 'Your first name', '', '<input class="q-in" id="qv" autocomplete="given-name" maxlength="40" value="' + esc((ME && ME.name) || PNAME) + '">', 'Next');
     if (q.k === 'email') h = card(n, 'Your email', 'Only for receipts and anything a text misses', '<input class="q-in" id="qv" type="email" inputmode="email" autocomplete="email" maxlength="120" placeholder="you@email.com" value="' + esc((ME && ME.email) || '') + '">', 'Next', false);
-    if (q.k === 'hood') h = card(n, 'Your neighborhood', '', '<input class="q-in" id="qv" maxlength="60" placeholder="West Village" value="' + esc(CFG.hood || '') + '">', 'Next', true);
-    $('qCard').innerHTML = h; var v = $('qv'); if (v && !soft) setTimeout(function () { try { v.focus({ preventScroll: true }); } catch (e) {} }, 60);
+    if (q.k === 'hood') h = card(n, 'Neighborhood?', '<span class="where-note">' + LOCK + '<span>Never your address</span></span>', '<input class="q-in" id="qv" maxlength="60" placeholder="West Village" value="' + esc(CFG.hood || '') + '">', 'Next', false);
+    $('qCard').innerHTML = h; setTip($('qTip'), q.k === 'price' ? parseInt(s.price, 10) || 0 : 0); var v = $('qv'); if (v && !soft) setTimeout(function () { try { v.focus({ preventScroll: true }); } catch (e) {} }, 60);
   }
   function card(k, title, sub, body, next, skip) {
     var last = QI === qs().length - 1;
-    var L = qs().length; return '<div class="q-prog"><i style="width:' + Math.round((QI + 1) / L * 100) + '%"></i></div><div class="q-h">' + title + '</div>' + (sub ? '<div class="q-sub">' + sub + '</div>' : '<div style="height:12px"></div>') + body + '<div class="q-err" id="qErr" hidden></div>' +
+    return (last && qs().length > 1 ? '<span class="q-stamp">LAST STEP</span>' : '') + '<div class="q-h">' + title + '</div>' + (sub ? '<div class="q-sub">' + sub + '</div>' : '<div style="height:12px"></div>') + body + '<div class="q-err" id="qErr" hidden></div>' +
       (next ? '<button type="button" class="cta q-next" id="qNext">' + (last ? 'LIST IT' : next) + '</button>' : '') + (skip ? '<button type="button" class="q-skip" id="qSkip">Skip</button>' : '');
   }
   function err(t) { var e = $('qErr'); if (e) { e.textContent = t; e.hidden = !t; } }
@@ -648,24 +664,25 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     if (q.k === 'phone') { var b = $('qNext'); b.disabled = true; b.textContent = 'TEXTING…';
       return api('/api/auth/start', { phone: val }).then(function (j) { if (!j.ok) { b.disabled = false; b.textContent = 'Text me a code'; return err(j.error || 'Try again'); } AUTH = { phone: val, norm: j.phone, pretty: j.pretty, dev: j.dev }; go(); }).catch(function () { b.disabled = false; err('Try again'); }); }
     if (q.k === 'code') { var b2 = $('qNext'); b2.disabled = true;
-      return api('/api/auth/verify', { phone: AUTH.norm, code: val }).then(function (j) { if (!j.ok) { b2.disabled = false; return err(j.error || 'Try again'); } ME = j.user; NEED.hood = !ME.hood; if (HAVE) NEED.name = !ME.name; if (PNAME && !ME.name) { ME.name = PNAME; api('/api/auth/me', { name: PNAME }); } var L = qs(), k = 0; for (var i = 0; i < L.length; i++) if (L[i].k === 'code') k = i; QI = k + 1; renderQ(); }); }
-    if (q.k === 'fname') { if (!val) return err('A first name, so neighbors know who’s lending'); if (!ME) { PNAME = val; return go(); } /* not logged in yet: saved right after the code */ ME.name = val; return api('/api/auth/me', { name: val }).then(go, go); }
+      return api('/api/auth/verify', { phone: AUTH.norm, code: val }).then(function (j) { if (!j.ok) { b2.disabled = false; return err(j.error || 'Try again'); } ME = j.user; NEED.hood = !ME.hood; NEED.name = !ME.name; var L = qs(), k = 0; for (var i = 0; i < L.length; i++) if (L[i].k === 'code') k = i; QI = k + 1; renderQ(); }); }
+    if (q.k === 'fname') { if (!val) return err('A first name, so neighbors know who’s lending'); ME = ME || {}; ME.name = val; return api('/api/auth/me', { name: val }).then(go, go); }
     if (q.k === 'email') { if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(val)) return err('An email, for receipts and anything a text misses'); ME = ME || {}; ME.email = val; return api('/api/auth/me', { email: val }).then(function (j) { if (j && j.ok === false) return err(j.error || 'Try again'); go(); }, go); }
-    if (q.k === 'hood') { if (!skipped && val) { ME = ME || {}; ME.hood = val; CFG.hood = val; return api('/api/auth/me', { hood: val }).then(go, go); } return go(); }
+    if (q.k === 'hood') { if (!val) return err('A neighborhood, so neighbors can find it'); if (!skipped && val) { ME = ME || {}; ME.hood = val; CFG.hood = val; var keep = function () { CFG.whereOk = true; /* answered once: not asked again before posting */ return api('/api/auth/me', { hood: val }).then(go, go); };
+      /* the neighborhood is the whole answer to "where" (Scott, 12/5): it sets the map spot too, so nothing is asked again before posting; not found → keep the words and carry on */
+      return api('/api/me/where', { hood: val }).then(function (j) { if (!(j && j.ok)) return keep(); ME.hood = j.hood; CFG.hood = j.hood; CFG.home = { lat: j.lat, lng: j.lng, label: j.hood }; CFG.whereOk = true; go(); }, keep); } return go(); }
   }
   $('qCard').addEventListener('click', function (e) {
     var t = e.target.closest('button'); if (!t) return; var s = cur();
     if (t.id === 'qNext') return submitQ(false);
     if (t.id === 'qSkip') return submitQ(true);
     if (t.dataset.g) { s.grade = t.dataset.g; return go(); }
-    if (t.dataset.d) { var pv = $('qv'), nv = Math.max(MIN, (parseInt(pv.value, 10) || MIN) + +t.dataset.d); pv.value = nv; s.touched.price = true; return; }
+    if (t.dataset.d) { var pv = $('qv'), nv = Math.max(MIN, (parseInt(pv.value, 10) || MIN) + +t.dataset.d); pv.value = nv; s.touched.price = true; setTip($('qTip'), nv); return; }
     if (t.dataset.p) { $('qv').value = t.dataset.p; [].forEach.call($('qCard').querySelectorAll('[data-p]'), function (b) { b.classList.toggle('on', b === t); }); return; }
     if (t.id === 'qLabel') { labelFor = s; $('labelFile').value = ''; $('labelFile').click(); }
     if (t.id === 'qMore') { moreFor = 0; $('moreFile').value = ''; $('moreFile').click(); }
   });
   $('qCard').addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); submitQ(false); } });
-  $('qCard').addEventListener('click', function (e) { if (e.target.id !== 'qHave') return; HAVE = true; NEED.name = false; renderQ(); }); /* fname drops out; phone takes its slot */
-  $('qCard').addEventListener('input', function (e) { var s0 = cur(), q0 = qs()[QI]; if (e.target.id === 'qv' && s0 && q0) s0.touched[q0.k] = true; if (e.target.id === 'qv' && e.target.tagName === 'TEXTAREA' && $('qMeter') && window.lendoDetails) $('qMeter').innerHTML = window.lendoDetails(e.target.value); });
+  $('qCard').addEventListener('input', function (e) { var s0 = cur(), q0 = qs()[QI]; if (e.target.id === 'qv' && s0 && q0) s0.touched[q0.k] = true; if (e.target.id === 'qv' && q0 && q0.k === 'price') setTip($('qTip'), parseInt(e.target.value, 10) || 0); if (e.target.id === 'qv' && e.target.tagName === 'TEXTAREA' && $('qMeter') && window.lendoDetails) $('qMeter').innerHTML = window.lendoDetails(e.target.value); });
   $('qDone').addEventListener('click', function (e) { var b = e.target.closest('.q-line'); if (!b) return; var i = +b.dataset.i, q = qs()[i]; if (q && ITEMQ[q.k]) { QI = i; renderQ(); } });
   $('qPh').addEventListener('click', function () { retakeIdx = 0; show('cam'); });
   function listIt() { needWhere(listIt0); }
