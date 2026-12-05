@@ -47,7 +47,7 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
   }
   /* what an item could earn in a year: rented 2 days every 6 weeks (17.4 days), after the 15% fee, to the nearest $5 */
-  function earnTip(price) { var y = Math.round(price * 17.4 * 0.85 / 5) * 5; return price > 0 && y > 0 ? '<div class="q-tip-pill"><i>$</i><span><b>Might earn ~$' + y + '/yr</b>if rented every 6 weeks</span></div><small>2 day rentals</small>' : ''; }
+  function earnTip(price) { var y = Math.round(price * 17.4 * 0.85 / 5) * 5; return price > 0 && y > 0 ? '<div class="q-tip-pill"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 7-8"/><path d="M14.5 7H20v5.5"/></svg><span><b>Might earn ~$' + y + '/yr</b>if rented every 6 weeks!</span></div><small>2 day rentals</small>' : ''; }
   function setTip(el, price) { if (!el) return; var h = earnTip(price); el.innerHTML = h; el.hidden = !h; }
   var $ = function (id) { return document.getElementById(id); };
   // [icon key (same drawn icons as the map's wanted ghosts), name, $/day]
