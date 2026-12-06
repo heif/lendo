@@ -9,6 +9,7 @@ import { cutoutUrl } from '../lib/cutout';
 import { smsHref } from '../lib/blooio';
 import { logErr, logEvent } from '../lib/log';
 import { setUserHood, setUserWhere, tidyCross } from '../lib/where';
+import { cleanFirst, lookClean, rankStock } from '../lib/stock';
 import { localToday } from '../lib/util';
 import { checkListingPhoto } from '../lib/photo-check';
 import { Grade, GRADES, GRADE_WORD, isGrade, shownGrade } from '../lib/grade';
@@ -263,8 +264,8 @@ listings.get('/api/stock', async (c) => {
   /* "fly rod fishing rod" → "fly rod fishing": drop repeated words (brand box + item name often overlap) */
   const seen = new Set<string>(); let q2 = q.split(' ').filter(w => { const k = w.toLowerCase().replace(/s$/, ''); if (seen.has(k)) return false; seen.add(k); return true; }).join(' ');
   for (const [re, mk] of MAKER) if (mk && re.test(q2) && !new RegExp('\\b' + mk + '\\b', 'i').test(q2)) { q2 = mk + ' ' + q2; break; }
-  /* same model, same photos: cache a week so repeat searches ("Milwaukee M18 drill") come back instantly */
-  const ck = new Request('https://lendo.co/__stock?v=2&q=' + encodeURIComponent(q2.toLowerCase()));
+  /* same model, same photos: cache a week (an hour when the AI look didn't happen) so repeat searches ("Milwaukee M18 drill") come back instantly */
+  const ck = new Request('https://lendo.co/__stock?v=3&q=' + encodeURIComponent(q2.toLowerCase()));
   try { const hit = await caches.default.match(ck); if (hit) return c.json(await hit.json()); } catch (e) {}
   try {
     /* Brave allows ~1 search/sec: wait + retry here once, then let the page retry. Try the clean-product query first, then the plain name */
@@ -273,13 +274,12 @@ listings.get('/api/stock', async (c) => {
     if (!j) return c.json({ imgs: [], retry: true });
     if (!(j.results || []).length) { await new Promise(res => setTimeout(res, 1100)); j = await brave(q2) || { results: [] }; }
     if (!(j.results || []).length) await logEvent(c.env.DB, 'stock.none', { user: c.get('user')!.id, data: { q: q2 } });
-    /* best first: store / maker product shots (clean, square-ish), never social or stock-art sites */
-    const GOOD = /(apple|amazon|bestbuy|target|walmart|bhphotovideo|adorama|homedepot|lowes|rei|dickssportinggoods|costco|crutchfield|sony|bose|samsung|dewalt|milwaukeetool|makitatools|ryobitools|kitchenaid|breville|delonghi|ninjakitchen|uppababy|bugaboo|nintendo|playstation|xbox|canon|nikon|fujifilm|jbl|logitech|dell|lenovo|hp|microsoft|garmin|dyson|sharkclean|wayfair|ikea|patagonia|thenorthface|backcountry|evo|zappos|staples|officedepot|newegg|ebayimg|shopify|cdn\.shopify)\./i;
-    const BAD = /(pinterest|pinimg|reddit|redd\.it|etsy|facebook|instagram|tiktok|shutterstock|istockphoto|gettyimages|alamy|dreamstime|depositphotos|freepik|vecteezy|youtube|ytimg|wikipedia)/i;
-    const score = (x: any) => { const host = String(x.url || x.properties?.url || ''); const w = Number(x.properties?.width || x.thumbnail?.width || 0), h = Number(x.properties?.height || x.thumbnail?.height || 0);
-      let sc = 0; if (GOOD.test(host)) sc += 3; if (BAD.test(host)) sc -= 5; if (w && h) { const r = w / h; if (r > 0.7 && r < 1.45) sc += 1.5; else if (r > 2 || r < 0.5) sc -= 1; if (Math.min(w, h) >= 500) sc += 0.5; } return sc; };
-    const imgs = (j.results || []).map((x: any, i: number) => ({ src: x.properties?.url, thumb: x.thumbnail?.src, s: score(x) - i * 0.15 })).filter((x: any) => /^https:\/\//.test(x.src || '') && x.thumb && x.s > -3).sort((a: any, b: any) => b.s - a.s).slice(0, 4).map((x: any) => ({ src: x.src, thumb: x.thumb }));
-    if (imgs.length) c.executionCtx.waitUntil(caches.default.put(ck, new Response(JSON.stringify({ imgs }), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=604800' } })).catch(() => {}));
+    /* simple product shots first (Scott, 12/6): scored, then a quick AI look at the top few for people, scenes and video stills (src/lib/stock.ts) */
+    const hits = rankStock(j.results || []);
+    const clean = await lookClean(c.env, hits);
+    if (hits.length) await logEvent(c.env.DB, 'stock.pick', { user: c.get('user')!.id, data: { q: q2, n: hits.length, clean: clean ? clean.length : null } });
+    const imgs = cleanFirst(hits, clean).map(x => ({ src: x.src, thumb: x.thumb }));
+    if (imgs.length) c.executionCtx.waitUntil(caches.default.put(ck, new Response(JSON.stringify({ imgs }), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=' + (clean ? 604800 : 3600) } })).catch(() => {}));
     return c.json({ imgs });
   } catch (e) { await logErr(c.env.DB, 'stock search', e); return c.json({ imgs: [] }); }
 });
