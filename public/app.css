@@ -1395,3 +1395,15 @@ body:has(.rentbar) .promo.pu{display:none!important}
 
 /* /payout: Lendo balance + cash-out (12/1) */
 .pay-h{margin:0 0 6px;font-size:24px;font-weight:900;letter-spacing:-.02em}.pay-amt{font-size:44px;font-weight:900;letter-spacing:-.03em;line-height:1;margin:0 0 12px}
+/* inbox: open rentals pinned on top, one tap back to the timeline (12/10) */
+.opins{display:flex;flex-direction:column;gap:8px;padding:10px 12px 2px}
+.opins:empty{display:none}
+.opin{display:flex;align-items:center;gap:12px;padding:8px 10px 8px 8px;background:#fff;border:2px solid var(--ink);border-radius:16px;box-shadow:2px 2px 0 var(--ink);text-decoration:none;color:var(--ink)}
+.opin img,.opin .ph{width:44px;height:44px;border-radius:10px;object-fit:contain;background:#fff;flex-shrink:0}
+.opin .ph{background:var(--cream)}
+.opin-t{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.2}
+.opin-t b{font-size:16px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.opin-t span{font-size:13.5px;font-weight:700;color:var(--orange)}
+.opin-go{display:flex;align-items:center;color:var(--ink)}
+.msg.sending .meta{opacity:.6}
+.msg.unsent .bub{background:#b3261e}

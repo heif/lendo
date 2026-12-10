@@ -219,11 +219,16 @@ export async function rate(env: Env, r: Rental, by: User, stars: number, review:
 }
 
 // relay a chat message to the other party by text
-export async function relay(env: Env, r: Rental, from: User, body: string, via: 'web' | 'text') {
+/* later: the web send hands the texting to waitUntil, so the sender's page comes back as soon as the message is saved (Heif 12/10: send felt slow) */
+export async function relay(env: Env, r: Rental, from: User, body: string, via: 'web' | 'text', later?: (p: Promise<unknown>) => void) {
   /* the same words from the same person in the last 2 min = a repeat delivery (webhook retry, double tap): never relay twice (Scott, 11/30) */
   const dup = await env.DB.prepare(`SELECT 1 FROM messages WHERE rental_id = ? AND sender_id = ? AND body = ? AND created_at > ? LIMIT 1`).bind(r.id, from.id, body, now() - 120e3).first().catch(() => null);
   if (dup) { await logEvent(env.DB, 'relay.dup', { user: from.id, rental: r.id, data: { via } }); return; }
   await addMessage(env, r.id, from.id, body, via);
+  const rest = relayOut(env, r, from, body, via);
+  if (later) later(rest.catch(e => logErr(env.DB, 'relay out', e, { rental: r.id }))); else await rest;
+}
+async function relayOut(env: Env, r: Rental, from: User, body: string, via: 'web' | 'text') {
   const toId = from.id === r.owner_id ? r.renter_id : r.owner_id;
   const to = (await userById(env.DB, toId))!;
   const res = await textUser(env, to, `${firstName(from.name)}: ${body}\n\nChat: ${env.APP_URL}/r/${r.id}`, 'chat', r.id); /* link back to the chat on Lendo */ /* a person's words: no confirm ask; a reply goes back to them */

@@ -7,7 +7,8 @@ import { Avatar } from '../lib/userphoto';
 import { Hono } from 'hono';
 import { logEvent, logErr } from '../lib/log';
 import { askedMidway, midwayFor } from './meetup';
-import { CHAT_SVG, SEND_SVG, X_SVG } from '../lib/icons';
+import { CHAT_SVG, CHEV_SVG, SEND_SVG, X_SVG } from '../lib/icons';
+import { hm12 } from '../lib/rentals';
 import { localToday, tzFor } from '../lib/util';
 import { shortName } from '../lib/util';
 import { handleText } from './webhooks';
@@ -419,7 +420,7 @@ f.querySelectorAll('.rt-why button').forEach(function(b){b.onclick=function(){b.
           </form>
         </div>
       ) : null}
-      <script src="/live.js" data-ver={'/api/chatver?r=' + r.id} defer></script>
+      <script src="/live.js" data-ver={'/api/chatver?r=' + r.id} data-swap=".rcard,.msgs,.chatbar,.hchat" defer></script>
     </Layout>
   );
 });
@@ -453,17 +454,18 @@ async function sendMsg(c: Ctx, u: User, r: Rental, body: string) {
     if (first && u.id === r.renter_id) {
       const it = (await listingById(c.env.DB, r.listing_id))!; const owner = (await userById(c.env.DB, r.owner_id))!;
       await addMessage(c.env, r.id, u.id, body, 'web');
-      await textUser(c.env, owner, `${firstName(u.name)} asked about your ${shortOf(it)}: "${body}" · reply here to answer ${c.env.APP_URL}/r/${r.id}`, 'rental', r.id);
+      c.executionCtx.waitUntil(textUser(c.env, owner, `${firstName(u.name)} asked about your ${shortOf(it)}: "${body}" · reply here to answer ${c.env.APP_URL}/r/${r.id}`, 'rental', r.id).catch(e => logErr(c.env.DB, 'ask text', e, { rental: r.id })));
       return;
     }
   }
-  if (body) await relay(c.env, r, u, body, 'web');
+  if (body) await relay(c.env, r, u, body, 'web', p => c.executionCtx.waitUntil(p)); /* saved now, texted in the background */
 }
 rentals.post('/r/:id/msg', requireUser, async (c) => {
   const u = c.get('user')!; const r = await rentalById(c.env.DB, c.req.param('id'));
   if (!r || (r.owner_id !== u.id && r.renter_id !== u.id)) return c.notFound();
   const b = await c.req.parseBody();
   await sendMsg(c, u, r, String(b.body || '').trim().slice(0, 500));
+  if (c.req.header('x-lendo-js')) return c.body(null, 204); /* live.js sent it in place: no page reload */
   const bk = String(b.back || '');
   return c.redirect(/^\/inbox\?with=[\w-]+$/.test(bk) ? bk + '#end' : '/r/' + r.id + '#end');
 });
@@ -650,6 +652,7 @@ rentals.get('/rentals', requireUser, async (c) => {
     <Layout title="Your rentals" user={u}>
       {showPay ? <div style="padding:10px 16px 0;display:flex;justify-content:flex-end"><a class="btn sm" href="/payout" style="width:auto">💸 Get paid</a></div> : null}
       <div style="height:12px"></div>
+      <div class="rlist">
       {rows.results.length ? rows.results.map(r => (
         <a class="inboxrow" href={'/r/' + r.id}>
           {ph[r.listing_id] ? <img class="cut" data-trim="1" src={'/c/' + ph[r.listing_id] + '?s=200'} alt="" /> : <div class="ph"></div>}
@@ -661,6 +664,8 @@ rentals.get('/rentals', requireUser, async (c) => {
           {r.status === 'held' && r.owner_id === u.id ? <span class="pill" style="background:var(--orange);color:#fff">YES?</span> : r.unread ? <span class="badge-n">{r.unread}</span> : null}
         </a>
       )) : <div class="hint" style="padding:24px 16px">No rentals yet. <a href="/">Browse the map</a>.</div>}
+      </div>
+      <script src="/live.js" data-ver="/api/chatver" data-swap=".rlist,.hchat" defer></script>
     </Layout>
   );
 });
@@ -705,11 +710,31 @@ rentals.get('/api/chatver', requireUser, async (c) => {
     const x = await c.env.DB.prepare(`SELECT COUNT(*) || ':' || GROUP_CONCAT(status) s FROM rental_extensions WHERE rental_id = ?`).bind(r.id).first<{ s: string }>().catch(() => null);
     v = [m?.n, m?.t, r.status, r.updated_at, r.deposit_status, r.promise_at, r.meet_spot, r.pickup_time, r.return_time, r.owner_rating, r.renter_rating, x?.s].join('|');
   } else {
-    const a = await c.env.DB.prepare(`SELECT (SELECT COUNT(*) || ':' || COALESCE(MAX(created_at),0) FROM outbound_texts WHERE user_id = ?1) o, (SELECT COUNT(*) || ':' || COALESCE(MAX(created_at),0) FROM inbound_texts WHERE user_id = ?1) i, (SELECT COUNT(*) || ':' || COALESCE(MAX(created_at),0) FROM messages WHERE rental_id IN (SELECT id FROM rentals WHERE (owner_id = ?1 AND (?2 = '' OR renter_id = ?2)) OR (renter_id = ?1 AND (?2 = '' OR owner_id = ?2)))) m`).bind(u.id, wid).first<{ o: string; i: string; m: string }>().catch(() => null);
-    v = [a?.o, a?.i, a?.m].join('|');
+    const a = await c.env.DB.prepare(`SELECT (SELECT COUNT(*) || ':' || COALESCE(MAX(created_at),0) FROM outbound_texts WHERE user_id = ?1) o, (SELECT COUNT(*) || ':' || COALESCE(MAX(created_at),0) FROM inbound_texts WHERE user_id = ?1) i, (SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at),0) FROM rentals WHERE owner_id = ?1 OR renter_id = ?1) r, (SELECT COUNT(*) || ':' || COALESCE(MAX(created_at),0) FROM messages WHERE rental_id IN (SELECT id FROM rentals WHERE (owner_id = ?1 AND (?2 = '' OR renter_id = ?2)) OR (renter_id = ?1 AND (?2 = '' OR owner_id = ?2)))) m`).bind(u.id, wid).first<{ o: string; i: string; r: string; m: string }>().catch(() => null);
+    v = [a?.o, a?.i, a?.r, a?.m].join('|');
   }
   return c.json({ v }, 200, { 'cache-control': 'no-store' });
 });
+/* the inbox pins each open rental on top: one tap back to its timeline (Heif 12/10: lost the rental in the general inbox) */
+type PinRow = { id: string; status: Rental['status']; owner_id: string; start_day: string; end_day: string; pickup_time: string | null; return_time: string | null; owner_rating: number | null; renter_rating: number | null; name: string; short_name: string | null; avatar_key: string | null; listing_id: string };
+const openRentals = async (db: D1Database, uid: string, wid: string) => {
+  const rows = (await db.prepare(`SELECT r.id, r.status, r.owner_id, r.start_day, r.end_day, r.pickup_time, r.return_time, r.owner_rating, r.renter_rating, r.listing_id, l.name, l.short_name, l.avatar_key FROM rentals r JOIN listings l ON l.id = r.listing_id WHERE (r.owner_id = ?1 OR r.renter_id = ?1) AND (?2 = '' OR r.owner_id = ?2 OR r.renter_id = ?2) AND r.status IN ('held','confirmed','picked_up','returned') ORDER BY r.start_day, r.created_at LIMIT 12`).bind(uid, wid).all<PinRow>().catch(() => ({ results: [] as PinRow[] }))).results
+    .filter(r => r.status !== 'returned' || (r.owner_id === uid ? r.owner_rating : r.renter_rating) == null).slice(0, 4);
+  const ph = await firstPhotos(db, rows.filter(r => !r.avatar_key).map(r => r.listing_id));
+  return rows.map(r => ({ ...r, img: r.avatar_key ? '/p/' + r.avatar_key : ph[r.listing_id] ? '/c/' + ph[r.listing_id] + '?s=120' : '' }));
+};
+function Pins(p: { rows: (PinRow & { img: string })[]; me: string }) {
+  const t = (x: string | null) => x ? ' ' + hm12(x) : '';
+  const say = (r: PinRow) => r.status === 'held' ? (r.owner_id === p.me ? 'YES or NO?' : 'Waiting for YES')
+    : r.status === 'confirmed' ? 'Pickup ' + fmtDay(r.start_day) + t(r.pickup_time)
+    : r.status === 'picked_up' ? 'Back ' + fmtDay(backDay(r.end_day)) + t(r.return_time || r.pickup_time)
+    : 'Rate it';
+  return <div class="opins">{p.rows.map(r => <a class="opin" href={'/r/' + r.id}>
+    {r.img ? <img class="cut" data-trim="1" src={r.img} alt="" /> : <span class="ph"></span>}
+    <span class="opin-t"><b>{shortOf(r)}</b><span>{say(r)}</span></span>
+    <span class="opin-go" dangerouslySetInnerHTML={{ __html: CHEV_SVG }} />
+  </a>)}</div>;
+}
 rentals.get('/inbox', requireUser, async (c) => {
   const u = c.get('user')!;
   const out = (await c.env.DB.prepare(`SELECT body, category, rental_id, created_at FROM outbound_texts WHERE user_id = ? AND category != 'login' ORDER BY created_at DESC LIMIT 100`).bind(u.id).all<{ body: string; category: string; rental_id: string | null; created_at: number }>()).results;
@@ -726,9 +751,11 @@ rentals.get('/inbox', requireUser, async (c) => {
   const itemOf = (rid: string) => wrows.find(r => r.id === rid)?.item || '';
   const paused = await textsPaused(c.env, u);
   const fmtT = (t: number) => new Date(t).toLocaleString('en-US', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
+  const pins = await openRentals(c.env.DB, u.id, wid);
   return c.html(
     <Layout title="Chats" user={u} headerCenter={<span class="sp"></span>}>
       <ChatPick rows={chats} me={u.id} cur={wid ? '/inbox?with=' + wid : '/inbox'} />
+      <Pins rows={pins} me={u.id} />
       {paused ? <a class="hint sms-only" href={smsHref(c.env, 'OK')} style="text-align:center;color:#b3261e;font-weight:700;margin:10px 12px 0;display:block">📵 Your texts from Lendo are paused · <u>tap to text OK</u></a> : null}
       <div class="msgs" id="inbox" style="padding:12px 12px 8px">
         {wid ? wmsgs.map(m => { const me = m.sender_id === u.id, sys = !m.sender_id; return (
@@ -749,7 +776,7 @@ rentals.get('/inbox', requireUser, async (c) => {
         <button type="submit" aria-label="Send" dangerouslySetInnerHTML={{ __html: SEND_SVG }} />
       </form>
       <script dangerouslySetInnerHTML={{ __html: `window.scrollTo(0, document.body.scrollHeight)` }} />
-      <script src="/live.js" data-ver={'/api/chatver' + (wid ? '?with=' + wid : '')} defer></script>
+      <script src="/live.js" data-ver={'/api/chatver' + (wid ? '?with=' + wid : '')} data-swap=".opins,.msgs,.chatbar,.hchat" defer></script>
     </Layout>
   );
 });
@@ -757,6 +784,7 @@ rentals.post('/inbox', requireUser, async (c) => {
   const u = c.get('user')!;
   const body = String((await c.req.parseBody()).body || '').trim().slice(0, 500);
   if (body) await handleText(c, u, body, 'web');
+  if (c.req.header('x-lendo-js')) return c.body(null, 204);
   return c.redirect('/inbox#end');
 });
 
