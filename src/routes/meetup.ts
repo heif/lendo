@@ -5,6 +5,7 @@ import type { Env, Vars } from '../lib/env';
 import { rentalById, userById, listingById } from '../lib/db';
 import { geocodePlace } from '../lib/geo';
 import { walkingMatrix, categoryNear, placeDetails } from '../lib/mapbox';
+import { logEvent } from '../lib/log';
 
 export const meetup = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -88,4 +89,30 @@ function isOpenAt(props: any, at: Date): boolean | null {
     if (od === day && hm >= ot && (cd !== day || hm <= ct)) return true;
   }
   return false;
+}
+
+/* "Request meet midway" on the item page (Brendan, 12/9): the customer's "coming from" rides along with the rent form.
+   Logged as rental.midway (their words stay in the log, never shown to the owner); the closest open café/library
+   between them becomes the rental's meet_spot, so every text, the rental page and the calendar say it.
+   An owner who later texts "9am at <place>" still sets a different spot */
+export async function midwayFor(env: Env, rid: string, from: string): Promise<string | null> {
+  const r = await rentalById(env.DB, rid);
+  if (!r || r.meet_spot) return r?.meet_spot || null;
+  const owner = await userById(env.DB, r.owner_id), it = await listingById(env.DB, r.listing_id);
+  const base = owner?.lat != null && owner.lng != null ? { lat: owner.lat, lng: owner.lng } : it?.lat != null && it.lng != null ? { lat: it.lat, lng: it.lng } : null;
+  let spot: string | null = null, why = '';
+  try {
+    const g = base && env.MEETUP_SPOTS === 'true' ? await geocodePlace(env, from) : null;
+    const s = g ? (await suggestSpots(env, base!, { lat: g.lat, lng: g.lng }, new Date())).spots[0] : null;
+    if (s) spot = (s.name + (s.address ? ' · ' + s.address.split(',')[0] : '')).slice(0, 80);
+    else why = !base ? 'owner has no location' : env.MEETUP_SPOTS !== 'true' ? 'meetup off' : !g ? 'could not place that' : 'no spot found';
+  } catch (e: any) { why = 'error: ' + (e?.message || e); }
+  if (spot) await env.DB.prepare('UPDATE rentals SET meet_spot = ?, updated_at = ? WHERE id = ? AND meet_spot IS NULL').bind(spot, Date.now(), rid).run();
+  await logEvent(env.DB, 'rental.midway_spot', { rental: rid, data: { spot, why } });
+  return spot;
+}
+
+/* did the customer ask to meet midway? (rental.midway in the log) */
+export async function askedMidway(env: Env, rid: string): Promise<boolean> {
+  return !!(await env.DB.prepare(`SELECT 1 FROM events WHERE kind = 'rental.midway' AND rental_id = ? LIMIT 1`).bind(rid).first().catch(() => null));
 }

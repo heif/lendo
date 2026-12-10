@@ -5,7 +5,8 @@ import { confirmTime, rentalIcs, spotOf } from '../lib/handoff';
 import { shortOf } from '../lib/shortname';
 import { Avatar } from '../lib/userphoto';
 import { Hono } from 'hono';
-import { logEvent } from '../lib/log';
+import { logEvent, logErr } from '../lib/log';
+import { askedMidway, midwayFor } from './meetup';
 import { CHAT_SVG, SEND_SVG, X_SVG } from '../lib/icons';
 import { localToday, tzFor } from '../lib/util';
 import { shortName } from '../lib/util';
@@ -68,16 +69,23 @@ rentals.post('/i/:id/rent', async (c) => {
   const val = free ? { cents: 0, src: 'free', capped: false } : await holdFor(c.env, it);
   await c.env.DB.prepare(`UPDATE rentals SET deposit_cents = ?, deposit_status = ? WHERE id = ?`).bind(val.cents, free ? null : 'due', rid).run();
   await logEvent(c.env.DB, 'rental.deposit_set', { user: u.id, rental: rid, listing: it.id, cents: val.cents, data: { src: val.src, capped: val.capped } });
+  /* "Request meet midway" (item page): find the spot now, so the owner's request text and the rental page say it (Brendan, 12/9) */
+  const from = String(f.from || '').trim().slice(0, 80);
+  if (from.length >= 3) await logEvent(c.env.DB, 'rental.midway', { user: u.id, rental: rid, listing: it.id, data: { from } });
+  const mid = from.length >= 3 ? midwayFor(c.env, rid, from).catch(e => logErr(c.env.DB, 'midway', e, { rental: rid })) : null;
+  if (free) { await mid; await markHeld(c.env, (await rentalById(c.env.DB, rid))!, null, null); return c.redirect(`/r/${rid}?paid=1`); }
   const r = (await rentalById(c.env.DB, rid))!;
-  if (free) { await markHeld(c.env, r, null, null); return c.redirect(`/r/${rid}?paid=1`); }
   const url = await createCheckout(c.env, r, it, u);
-  if (url) return c.redirect(url, 303);
+  if (url) { if (mid) c.executionCtx.waitUntil(mid); return c.redirect(url, 303); }
   // dev mode (no Stripe key): pretend the card was authorized
-  await markHeld(c.env, r, null, null);
+  await mid;
+  await markHeld(c.env, (await rentalById(c.env.DB, rid))!, null, null);
   return c.redirect(`/r/${rid}?paid=1`);
 });
 
 // ---------- Rental page ----------
+/* older chat notes said who to wait for at that moment ("waiting for Scott", "set a pickup time") and read wrong later: drop those tails (12/9) */
+const sysT = (b: string) => b.replace(/ · card held · waiting for [^·]+$/, ' · card held').replace(/ · set a pickup time$/, '');
 // Community agreement: the customer's promise to the owner (prototype "Your promise to …"), signed before pickup
 const PROMISES = (owner: string, dep?: string, back = 'clean') => [
   `I’ll be on time. If I’m running late, I’ll text ${owner}`,
@@ -135,6 +143,7 @@ rentals.get('/r/:id', requireUser, async (c) => {
   const dead = ['declined', 'expired', 'canceled'].includes(r.status);
   const myRating = isOwner ? r.owner_rating : r.renter_rating;
   const spots = owner.pickup_spots ? (JSON.parse(owner.pickup_spots) as string[]) : [];
+  const midway = await askedMidway(c.env, r.id);
   const fmtT = (t: number) => new Date(t).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
   const live = r.status === 'picked_up';
   const hi = live && !!c.req.query('hi'); /* just handed over: high five once */
@@ -167,7 +176,7 @@ rentals.get('/r/:id', requireUser, async (c) => {
           <div style="min-width:0"><b class="rhd-t">{it.name}</b>
             <div>{isOwner ? '' : 'from '}<span class="ownlink" onclick={`event.preventDefault();location.href='${(other as any).handle ? '/' + (other as any).handle : '/u/' + other.id}'`}>{shortName(other.name)}</span> · {r.status === 'inquiry' ? (isOwner ? 'question about your item' : 'questions before renting') : <>{fmtRange(r.start_day, r.end_day)}{dead ? <> · {isOwner ? `you earn ${money(payoutOf(r) + xRent)}` : money(r.total_cents + xTotal)}</> : null}</>}</div></div>
         </a> : null}
-        {r.status !== 'inquiry' && !dead ? (() => { const nm = firstName(other.name), spot = r.meet_spot || (spots.length === 1 ? spots[0] : '');
+        {r.status !== 'inquiry' && !dead ? (() => { const nm = firstName(other.name), spot = spotOf(r, owner) + (!midway ? '' : r.meet_spot ? ' · midway' : isOwner ? ` · ${nm} asks to meet midway` : ' · you asked for midway');
           const chg = spots.length > 1 ? <u onclick="var d=document.querySelector('.rstrip');d.open=!d.open">Change</u> : null;
           const tot = money(r.total_cents + xTotal), earn = money(payoutOf(r) + xRent);
           const dep = (r.deposit_cents || 0) > 0 ? money(r.deposit_cents!) : '', dst = r.deposit_status;
@@ -194,7 +203,7 @@ rentals.get('/r/:id', requireUser, async (c) => {
           const retBtn = stage === 2 && !r.return_time ? <button type="button" class="rbtn" onclick={`var i=document.querySelector('.rdock input[name=body]');if(i){i.value='What time works to return it ${dayWord(backDay(r.end_day), it.lng)}? ';i.focus();i.scrollIntoView({block:'center'})}`}>Set return time with {nm}</button> : null;
           const tm = (x: any) => x && typeof x !== 'string' ? x : ic(CLOCK_I, x); /* a button stands on its own, no icon */
           const hold = (x: string | null) => ic(LOCK_I, x && x.replace(/^✓ /, ''), true);
-          const pickRows = (all: boolean) => all ? [tm(conf || how), ic(PIN_I, place), hold(pickNote), ic(CAL_I, cal)] : [tm(conf), hold(pickNote), ic(CAL_I, cal)];
+          const pickRows = (all: boolean) => all ? [tm(conf || how), ic(PIN_I, place), hold(pickNote), ic(CAL_I, cal)] : [tm(conf), ic(PIN_I, place), hold(pickNote), ic(CAL_I, cal)]; /* the place always shows, Promise signed or not (Brendan, 12/9) */
           const S: [any, any[]][] = [
             [isOwner ? <>{who} asked</> : <>You asked {who}</>, stage === 0 ? [isOwner ? `you’d earn ${earn} after ${c.env.FEE_PCT}% fee` : `${tot} held on your card (not a charge)`] : []],
             [stage === 0 ? (isOwner ? 'Say YES or NO' : <>Waiting for {nm}’s YES <em class="rts">(no charge until then)</em></>) : (isOwner ? 'You said YES' : `${nm} said YES`), stage >= 1 ? [isOwner ? `you earn ${earn}` : `you paid ${tot}` + (comboN > 1 ? ` · one charge for ${comboN} items` : '')] : []],
@@ -381,7 +390,7 @@ f.querySelectorAll('.rt-why button').forEach(function(b){b.onclick=function(){b.
         <div class="msgs">
           {msgs.results.map(m => {
             const me = m.sender_id === u.id, sys = !m.sender_id;
-            return <div class={'msg' + (me ? ' me' : sys ? ' sys' : '')}><div class="bub"><Linked t={m.body} />{!me && !sys && FLAGGABLE.test(m.body) ? <Flag kind="message" target={String(m.id)} rental={r.id} back={'/r/' + r.id} user={u} cls="msgflag" /> : null /* flag only shows on flaggable text */}</div><div class="meta">{sys ? '' : (me ? 'You' : firstName(m.sender_name)) + (m.via === 'text' ? ' · by text' : '') + ' · '}{fmtT(m.created_at)}</div></div>;
+            return <div class={'msg' + (me ? ' me' : sys ? ' sys' : '')}><div class="bub"><Linked t={sys ? sysT(m.body) : m.body} />{!me && !sys && FLAGGABLE.test(m.body) ? <Flag kind="message" target={String(m.id)} rental={r.id} back={'/r/' + r.id} user={u} cls="msgflag" /> : null /* flag only shows on flaggable text */}</div><div class="meta">{sys ? '' : (me ? 'You' : firstName(m.sender_name)) + (m.via === 'text' ? ' · by text' : '') + ' · '}{fmtT(m.created_at)}</div></div>;
           })}
         </div>
       </div>
@@ -723,7 +732,7 @@ rentals.get('/inbox', requireUser, async (c) => {
       <div class="msgs" id="inbox" style="padding:12px 12px 8px">
         {wid ? wmsgs.map(m => { const me = m.sender_id === u.id, sys = !m.sender_id; return (
           <div class={'msg' + (me ? ' me' : sys ? ' sys' : '')}>
-            <div class="bub"><Linked t={m.body} /></div>
+            <div class="bub"><Linked t={sys ? sysT(m.body) : m.body} /></div>
             <div class="meta">{sys ? '' : (me ? 'You' : wname) + ' · '}{fmtT(m.created_at)} · <a href={'/r/' + m.rental_id}>{itemOf(m.rental_id)}</a></div>
           </div>); }) : all.length ? all.map(m => (
           <div class={'msg' + (m.me ? ' me' : '')}>

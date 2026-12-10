@@ -340,7 +340,7 @@ export async function handleText(c: Context<{ Bindings: Env; Variables: Vars }>,
           const mainNm = (await c.env.DB.prepare('SELECT name FROM listings WHERE id = ?').bind(held.listing_id).first<{ name: string }>())?.name || 'item';
           const names = [...(mainOk || !yes ? [mainNm] : []), ...done], tot = (mainOk ? h1.total_cents : 0) + paid;
           const holds = (mainOk ? h1.deposit_cents || 0 : 0) + sibHolds;
-          const ownU = await userById(c.env.DB, user.id), spot = ownU?.pickup_spots ? (JSON.parse(ownU.pickup_spots) as string[]).join(' or ') : '';
+          const ownU = await userById(c.env.DB, user.id), spot = h1.meet_spot || (ownU?.pickup_spots ? (JSON.parse(ownU.pickup_spots) as string[]).join(' or ') : ''); /* midway spot wins (12/9) */
           if (yes && names.length) await textUser(c.env, cust, `${own} said yes to all ${names.length}: ${names.join(', ')} · ${tot > 0 ? money(tot) + ' paid' + (one ? ', one charge' : '') : 'free'} · pickup ${fmtDay(held.start_day)}${yesTime ? ' ' + hm12(yesTime) : ''}${spot ? ' at ' + spot : ''}${yesTime ? '' : ` (time coming from ${own})`}${holds > 0 ? ` · ${money(holds)} in holds (not charges) at pickup, off after an on-time return` : ''}${one ? ' · the earlier holds drop off your card in a few days' : ''} ${c.env.APP_URL}/rentals`, 'money', held.id);
           else if (!yes && done.length) await textUser(c.env, cust, `${own} can't do: ${[mainNm, ...done].join(', ')} · nothing charged`, 'rental', held.id);
         }

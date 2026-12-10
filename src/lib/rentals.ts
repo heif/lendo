@@ -36,7 +36,11 @@ export async function markHeld(env: Env, r: Rental, paymentIntent: string | null
   const { owner, renter, listing } = await parties(env, r);
   const url = `${env.APP_URL}/r/${r.id}`;
   const sibs = await heldTogether(env, r); /* an add-on: another request to this owner for the same days is already waiting */
-  await addMessage(env, r.id, null, `${firstName(renter.name)} requested ${fmtRange(r.start_day, r.end_day)} · card held · waiting for ${firstName(owner.name)}`, 'system');
+  await addMessage(env, r.id, null, `${firstName(renter.name)} requested ${fmtRange(r.start_day, r.end_day)} · card held`, 'system'); /* no "waiting for": the note stays in the chat after the answer (12/9) */
+  /* asked to meet midway on the item page: the spot found then (meetup.ts midwayFor) goes in the owner's text */
+  const mid = (await env.DB.prepare('SELECT meet_spot FROM rentals WHERE id = ?').bind(r.id).first<{ meet_spot: string | null }>().catch(() => null))?.meet_spot;
+  const midAsk = !mid && !!(await env.DB.prepare(`SELECT 1 FROM events WHERE kind = 'rental.midway' AND rental_id = ? LIMIT 1`).bind(r.id).first().catch(() => null)); /* no spot found: still say it */
+  const midLine = mid ? ` · meet midway at ${mid}` : midAsk ? ' · asks to meet midway' : '';
   /* the request goes by email at the same time as the text, always (Scott, 11/24) */
   const ph = await env.DB.prepare('SELECT r2_key FROM photos WHERE listing_id = ? ORDER BY pos LIMIT 1').bind(listing.id).first<{ r2_key: string }>().catch(() => null);
   const em = await emailRequest(env, r, owner, renter, listing, money(payoutOf(r)), ph ? cutoutUrl(env, ph.r2_key, 160, 160) : null).catch(async e => { await logErr(env.DB, 'request email', e, { rental: r.id }); return { ok: false }; });
@@ -45,7 +49,7 @@ export async function markHeld(env: Env, r: Rental, paymentIntent: string | null
     await textUser(env, owner, `${firstName(renter.name)} also wants your ${shortOf(listing)}, same days. You'd earn ${money(payoutOf(r))} more. Reply YES or NO for all ${sibs.length + 1} ${url}`, 'rental', r.id, { emailed: em.ok });
     return; /* the customer just added it on the site: no second "requested" text */
   }
-  await textUser(env, owner, `${firstName(renter.name)} wants your ${shortOf(listing)} ${fmtRange(r.start_day, r.end_day)}. You'd earn ${money(payoutOf(r))}. Reply YES with a pickup time, like "YES 6pm", or NO ${url}`, 'rental', r.id, { emailed: em.ok });
+  await textUser(env, owner, `${firstName(renter.name)} wants your ${shortOf(listing)} ${fmtRange(r.start_day, r.end_day)}${midLine}. You'd earn ${money(payoutOf(r))}. Reply YES with a pickup time, like "YES 6pm", or NO ${url}`, 'rental', r.id, { emailed: em.ok });
   await textUser(env, renter, `Requested ${shortOf(listing)} from ${firstName(owner.name)} for ${fmtRange(r.start_day, r.end_day)} · card held, not charged, until they say yes ${url}`, 'rental', r.id);
 }
 
@@ -96,8 +100,10 @@ export async function accept(env: Env, r0: Rental, rentCents?: number, quiet?: b
   await setRentalStatus(env.DB, r.id, 'confirmed', { expires_at: null });
   const url = `${env.APP_URL}/r/${r.id}`;
   const paidLine = r.total_cents <= 0 || how === 'released' ? 'free — nothing charged' : `${money(r.total_cents)} paid`;
-  await addMessage(env, r.id, null, `${firstName(owner.name)} said yes · ${paidLine} · set a pickup time`, 'system');
-  const spot = owner.pickup_spots ? ` Meet: ${(JSON.parse(owner.pickup_spots) as string[]).join(' or ')}` : '';
+  /* names who acts next (12/9): a time came with the YES → it's set; else the owner sends one */
+  await addMessage(env, r.id, null, `${firstName(owner.name)} said yes · ${paidLine}${r.pickup_time ? ` · pickup ${fmtDay(r.start_day)} ${hm12(r.pickup_time)}` : ` · ${firstName(owner.name)} sends a pickup time`}`, 'system');
+  const ms = (await env.DB.prepare('SELECT meet_spot FROM rentals WHERE id = ?').bind(r.id).first<{ meet_spot: string | null }>().catch(() => null))?.meet_spot;
+  const spot = ms ? ` Meet: ${ms}` : owner.pickup_spots ? ` Meet: ${(JSON.parse(owner.pickup_spots) as string[]).join(' or ')}` : ''; /* a midway spot wins over the owner's usual one (Brendan, 12/9) */
   if (quiet === true) return true;
   const gift = r.rent_cents === 0 ? ` ${firstName(owner.name)} is lending it to you free!` : r0.rent_cents > r.rent_cents ? ` ${firstName(owner.name)} gave you a discount` : '';
   // owner is asked for a pickup time right after YES (no pickup hours); their reply relays to the customer, SKIP leaves it to the customer
@@ -107,7 +113,8 @@ export async function accept(env: Env, r0: Rental, rentCents?: number, quiet?: b
   /* time came with the YES ("YES 6pm"): confirm it, don't ask again (Scott, 11/28) */
   const done = r.rent_cents === 0 ? 'Done — lending it free' : `Done. ${firstName(renter.name)} paid`;
   await textUser(env, owner, r.pickup_time
-    ? `${done} · pickup ${fmtDay(r.start_day)} ${hm12(r.pickup_time)} · back ${fmtDay(backDay(r.end_day))} ${hm12(r.return_time || r.pickup_time)} · ${readyLine(listing)} · ${firstName(renter.name)} is asked to confirm the time`
+    ? `${done} · pickup ${fmtDay(r.start_day)} ${hm12(r.pickup_time)}${ms ? ' at ' + ms : ''} · back ${fmtDay(backDay(r.end_day))} ${hm12(r.return_time || r.pickup_time)} · ${readyLine(listing)} · ${firstName(renter.name)} is asked to confirm the time`
+    : ms ? `${done}. What time can ${firstName(renter.name)} pick it up ${fmtDay(r.start_day)} at ${ms} (midway)? Reply a time, like "6pm" · ${readyLine(listing)}`
     : `${done}. When and where can ${firstName(renter.name)} pick it up ${fmtDay(r.start_day)}? Reply a time and place, like "6pm at ${owner.cross_streets || 'your corner'}" · ${readyLine(listing)}`, 'rental', r.id);
   if (r.pickup_time) await payoutAsk(env, r).catch(e => logErr(env.DB, 'payout ask', e, { rental: r.id })); /* time came with the YES: handoff already settled */
   return true;
