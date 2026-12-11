@@ -24,7 +24,7 @@ import { addMessage, busyDays, firstPhotos, listingById, photosFor, rentalById, 
 import { id, money, now, daysBetween, dayStr, addDays, fmtRange, rentFor, firstName, fmtDay, backDay } from '../lib/util';
 import { cardSetupUrl, cashOut, cashQuote, CASH_FEE_CENTS, CASH_FREE_CENTS, createCheckout, connectOnboardingUrl, flushPendingPayouts, payoutsReady, payoutWaiting, stripe } from '../lib/stripe';
 import { HIGH_CENTS, holdFor } from '../lib/value';
-import { canOpen, claimFor, isOpen, openClaim } from '../lib/claims';
+import { canOpen, claimFor, isOpen, openClaim, turn } from '../lib/claims';
 import { lateInfo, lateWaived } from '../lib/late';
 import { payoutOf, quote, taxRateFor, creditOk } from '../lib/money';
 import { selfMigrate } from '../lib/migrate';
@@ -280,11 +280,12 @@ rentals.get('/r/:id', requireUser, async (c) => {
 
 
 
-        {/* a problem was reported: both sides get to the claim from here */}
-        {cl && cl.status !== 'withdrawn' ? <a class="card" href={'/r/' + r.id + '/claim'} style="border:2px solid var(--ink);display:block;text-decoration:none;color:inherit">
-          <b>{cl.status === 'final' ? `Decided · ${(cl.final_cents || 0) > 0 ? `${isOwner ? firstName(other.name) + ' owes' : 'you owe'} ${money(cl.final_cents!)}` : 'no charge'}` : isOpen(cl) && cl.status === 'ruled' ? `Decision · ${(cl.award_cents || 0) > 0 ? money(cl.award_cents!) : 'no charge'} · OK it or ask for a second look` : 'Problem reported · being decided'}</b>
-          <div class="hint">{(cl.status === 'response' || cl.status === 'reply') ? (isOwner ? `Waiting for ${firstName(other.name)}’s side` : 'Your turn · add your side') : cl.status === 'rebuttal' ? (isOwner ? 'Your turn · reply' : `Waiting for ${firstName(other.name)}’s reply`) : cl.status === 'final' ? 'Final' : ''} <u>View</u></div>
-        </a> : null}
+        {/* a problem was reported: both sides get to the claim from here; whoever's turn it is gets a button */}
+        {cl && cl.status !== 'withdrawn' ? (() => { const myTurn = turn(cl)?.who === (isOwner ? 'owner' : 'customer'); return <a class="card" href={'/r/' + r.id + '/claim'} style="border:2px solid var(--ink);display:block;text-decoration:none;color:inherit">
+          <b>{cl.status === 'final' ? `Decided · ${(cl.final_cents || 0) > 0 ? `${isOwner ? firstName(other.name) + ' owes' : 'you owe'} ${money(cl.final_cents!)}` : 'no charge'}` : isOpen(cl) && cl.status === 'ruled' ? `Decision · ${(cl.award_cents || 0) > 0 ? money(cl.award_cents!) : 'no charge'} · OK it or ask for a second look` : cl.status === 'judging' || cl.status === 'reviewing' ? 'Problem reported · being decided' : 'Problem reported'}</b>
+          {myTurn ? null : <div class="hint">{(cl.status === 'response' || cl.status === 'reply') ? (isOwner ? `Waiting for ${firstName(other.name)}’s side` : 'Your turn · add your side') : cl.status === 'rebuttal' ? (isOwner ? 'Your turn · reply' : `Waiting for ${firstName(other.name)}’s reply`) : cl.status === 'final' ? 'Final' : ''} <u>View</u></div>}
+          {myTurn ? <span class="btn pri full" style="margin-top:10px">{isOwner ? 'Reply' : 'Add your side'}</span> : null}
+        </a>; })() : null}
         {/* late return (Scott, 11/27): the owner confirms the late charge or lets it go — only the owner sees this choice */}
         {late && isOwner && !cl ? <div class="card late-card">
           <b>Came back {late.days} day{late.days > 1 ? 's' : ''} late</b>
@@ -298,8 +299,8 @@ rentals.get('/r/:id', requireUser, async (c) => {
         {isOwner && stage === 3 && r.deposit_status === 'held' && !cl ? <div class="card" style="border:2px solid var(--ink)">
           <b>All good with the {it.name}?</b>
           <div class="row" style="margin-top:10px;gap:8px">
-            <form method="post" action={'/r/' + r.id + '/allgood'} style="flex:1"><button class="btn pri full" type="submit">All good · release hold</button></form>
-            <a class="btn" href={'/r/' + r.id + '/claim'} style="display:grid;place-items:center;text-decoration:none">Report a problem</a>
+            <form method="post" action={'/r/' + r.id + '/allgood'} style="flex:1"><button class="btn pri full" type="submit">All good</button></form>
+            <a class="btn" href={'/r/' + r.id + '/claim'} style="flex:1;padding:0 8px;display:grid;place-items:center;text-decoration:none">Report a problem</a>
           </div>
           <div class="hint" style="margin-top:8px">{money(r.deposit_cents || 0)} hold on {firstName(other.name)}’s card releases on its own {fmtT((r.returned_at || r.updated_at) + 24 * 3600e3)}</div>
         </div> : null}
