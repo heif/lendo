@@ -243,6 +243,17 @@ async function signupStep(c: Context<{ Bindings: Env; Variables: Vars }>, user: 
   return null;
 }
 
+/* You answer whoever spoke last (Scott, 11/28): the other person's relayed words are Lendo's last text, or came in the last 15 min
+   with no Lendo ask since → that chat's rental (still open, this person a party). Else null: the reply is for Lendo */
+const OPEN: Rental['status'][] = ['inquiry', 'requested', 'held', 'confirmed', 'picked_up', 'returned'];
+async function replyingTo(env: Env, user: User): Promise<Rental | null> {
+  const two = (await env.DB.prepare(`SELECT body, category, rental_id, created_at FROM outbound_texts WHERE user_id = ? ORDER BY created_at DESC LIMIT 2`).bind(user.id).all<{ body: string; category: string; rental_id: string | null; created_at: number }>().catch(() => ({ results: [] as { body: string; category: string; rental_id: string | null; created_at: number }[] }))).results;
+  const hit = two[0]?.category === 'chat' ? two[0] : two[1]?.category === 'chat' && Date.now() - two[1].created_at < 15 * 60000 && !/\breply\b|👍 this/i.test(two[0]?.body || '') ? two[1] : null;
+  if (!hit?.rental_id) return null;
+  const r = await rentalById(env.DB, hit.rental_id).catch(() => null);
+  return r && (r.owner_id === user.id || r.renter_id === user.id) && OPEN.includes(r.status) ? r : null;
+}
+
 export async function handleText(c: Context<{ Bindings: Env; Variables: Vars }>, user: User, text: string, via: 'text' | 'web') {
   let kw = text.toUpperCase().replace(/[^A-Z ]/g, '').trim();
   /* soft opt-outs (Linq only blocks exact keywords; Lendo must catch the rest) → same as STOP */
@@ -266,10 +277,9 @@ export async function handleText(c: Context<{ Bindings: Env; Variables: Vars }>,
   /* Who a short reply is for (Scott, 11/28: an OK to Lendo landed in the chat with Jeff). One rule: you answer whoever spoke last.
      Lendo's own text was last → "ok", "thanks", "got it", 👍 are for Lendo: taken quietly, never passed to the other person.
      The other person's words were last (a relayed chat text, or one in the last 15 min with no Lendo ask since) → it goes to them, like any reply */
+  const chatR = await replyingTo(c.env, user); /* the rental whose other person spoke last, or null */
   if (via === 'text' && ACK_RE.test(text)) {
-    const two = (await c.env.DB.prepare(`SELECT body, category, created_at FROM outbound_texts WHERE user_id = ? ORDER BY created_at DESC LIMIT 2`).bind(user.id).all<{ body: string; category: string; created_at: number }>().catch(() => ({ results: [] as { body: string; category: string; created_at: number }[] }))).results;
-    const toPerson = two[0]?.category === 'chat' || (two[1]?.category === 'chat' && Date.now() - two[1].created_at < 15 * 60000 && !/\breply\b|👍 this/i.test(two[0]?.body || ''));
-    if (!toPerson) { await logEvent(c.env.DB, 'text.ack', { user: user.id, data: { via, text: text.slice(0, 20) } }); return c.json({ ok: true, ack: true }); }
+    if (!chatR) { await logEvent(c.env.DB, 'text.ack', { user: user.id, data: { via, text: text.slice(0, 20) } }); return c.json({ ok: true, ack: true }); }
   }
   if (kw === 'STOP' || kw === 'UNSUBSCRIBE' || kw === 'CANCEL') {
     /* Twilio (SMS) sends its own STOP confirmation; the iMessage line needs one from Lendo */
@@ -373,16 +383,18 @@ export async function handleText(c: Context<{ Bindings: Env; Variables: Vars }>,
     await textUser(c.env, user, rr ? `👋 Your rentals: ${c.env.APP_URL}/rentals · text a question here anytime` : `👋 What are you looking for? Text it, like "need a drill" · ${c.env.APP_URL}/`, 'rental');
     return c.json({ ok: true, hi: true });
   }
-  const r = await activeRentalFor(c.env, user.id);
+  /* a reply to the other person's words is about THAT rental, never a guess across someone's rentals (Scott 12/11: "For sunglasses ok" got the help text) */
+  const r = chatR || await activeRentalFor(c.env, user.id);
   if (kw !== 'HERE' && kw !== 'IM HERE' && text.length > 1 && c.env.ANTHROPIC_API_KEY) {
     const ctx = await intentContext(c.env, user, r);
     /* "rent a speaker", "need a drill" = a search, never words for the other person in a rental */
     const looking = FIND_RE.test(text);
     const intent = await parseIntent(c.env, user, text, looking ? { ...ctx, rental: null, role: null, item: null, other: null } : ctx);
-    if (intent && await actOn(c.env, user, intent, ctx, text)) return c.json({ ok: true });
+    /* unclear words right after the other person spoke = a reply to them: relayed below, not the help text */
+    if (intent && !(chatR && intent.action === 'help') && await actOn(c.env, user, intent, ctx, text, via)) return c.json({ ok: true });
   }
-  // a newer pre-rental question thread wins for plain replies
-  const q = await activeRentalFor(c.env, user.id, ['inquiry']);
+  // a newer pre-rental question thread wins for plain replies (unless they're answering the other person's words)
+  const q = chatR ? null : await activeRentalFor(c.env, user.id, ['inquiry']);
   const tgt = q && (!r || q.updated_at > r.updated_at) ? q : r;
   if (!tgt) {
     await textUser(c.env, user, `No active rental on this number. Browse: ${c.env.APP_URL}/`, 'rental');

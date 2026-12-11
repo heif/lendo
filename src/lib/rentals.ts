@@ -232,7 +232,9 @@ export async function relay(env: Env, r: Rental, from: User, body: string, via: 
   /* tell the sender once a day per rental, not after every message (Scott, 11/28: naggy) */
   if (via === 'text' && !res?.ok && v !== 'email' && v !== 'sms') {
     const told = await env.DB.prepare(`SELECT 1 FROM events WHERE kind = 'relay.unreached' AND rental_id = ? AND user_id = ? AND at > ? LIMIT 1`).bind(r.id, from.id, now() - 86400e3).first().catch(() => null);
-    if (!told) { await logEvent(env.DB, 'relay.unreached', { user: from.id, rental: r.id }); await textUser(env, from, `${firstName(to.name)} isn't reachable by text or email right now · your messages are saved in the chat ${env.APP_URL}/r/${r.id}`, 'rental', r.id); }
+    /* they wrote in this chat in the last day = they're reading it: no "isn't reachable" (Scott 12/11) */
+    const live = told ? null : await env.DB.prepare(`SELECT 1 FROM messages WHERE rental_id = ? AND sender_id = ? AND created_at > ? LIMIT 1`).bind(r.id, to.id, now() - 86400e3).first().catch(() => null);
+    if (!told && !live) { await logEvent(env.DB, 'relay.unreached', { user: from.id, rental: r.id }); await textUser(env, from, `${firstName(to.name)} isn't reachable by text or email right now · your messages are saved in the chat ${env.APP_URL}/r/${r.id}`, 'rental', r.id); }
   }
   if (from.id === r.owner_id && r.status === 'confirmed') await payoutAsk(env, r).catch(e => logErr(env.DB, 'payout ask', e, { rental: r.id })); /* owner answered the pickup-time ask: after their message goes through */
 }

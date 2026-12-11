@@ -27,11 +27,11 @@ export type Intent =
 const MODEL = 'claude-haiku-5-5';
 
 const STATUS_WORDS: Record<string, string> = { inquiry: 'question thread, not requested yet', requested: 'requested, waiting for card', held: 'requested, waiting for the owner to say YES', confirmed: 'owner said YES and it is paid, not picked up yet', picked_up: 'picked up, not returned yet', returned: 'returned' };
-export async function parseIntent(env: Env, user: User, text: string, ctx: { rental: Rental | null; role: 'owner' | 'customer' | null; item: string | null; other: string | null; otherTexts?: string | null; listings: { name: string; price_cents: number }[] }): Promise<Intent | null> {
+export async function parseIntent(env: Env, user: User, text: string, ctx: { rental: Rental | null; role: 'owner' | 'customer' | null; item: string | null; other: string | null; otherTexts?: string | null; said?: string | null; listings: { name: string; price_cents: number }[] }): Promise<Intent | null> {
   if (!env.ANTHROPIC_API_KEY) return null;
   const sys = `You route text messages sent to Lendo, a neighbor-to-neighbor rental service, into ONE action. Reply with JSON only, no prose.
 Actions:
-- {"action":"message","text":"..."}  — words written TO the other person in their active rental, as if talking to them (pickup times, "what time can I pick it up?", "running late", "thanks!"). Keep the text as written. If it talks ABOUT the other person (he / she / they / their name in the third person) or about the rental itself, it is NOT a message — it's ask_lendo.
+- {"action":"message","text":"..."}  — words written TO the other person in their active rental, as if talking to them (pickup times, "what time can I pick it up?", "running late", "thanks!"). Any answer to what the other person just wrote ("ok", "for the sunglasses ok", "sure see you then") is a message. Keep the text as written. If it talks ABOUT the other person (he / she / they / their name in the third person) or about the rental itself, it is NOT a message — it's ask_lendo.
 - {"action":"find","query":"..."}  — they want to rent something ("need a ladder saturday", "anyone have a projector", "rent a speaker in nyc"). A text that starts with rent / need / looking for / anyone have is ALWAYS find, even with an active rental. query = the thing, 1-3 words. Add "place":"..." only if they name a city or neighborhood ("in iowa city", "near park slope").
 - {"action":"change_price","item":"<one of their listing names or null>","price_usd":10}  — an owner changing a listing's daily price.
 - {"action":"cancel"}  — the customer wants to cancel their rental or request.
@@ -51,7 +51,7 @@ LENDO FACTS
 - Messages between owner and customer go by text and also show on the rental page (lendo.co/r/…). If someone hasn't texted Lendo back in a while, Lendo holds further texts to them until they reply (a texting-service limit); they still see everything on the rental page
 Today is ${localToday()}.`;
   const facts = [
-    ctx.rental ? `RENTAL FACTS: they are the ${ctx.role} of "${ctx.item}" with ${ctx.other}, pickup ${ctx.rental.start_day}, due back ${addDays(ctx.rental.end_day, 1)} (a rental day is 24 hours), status ${STATUS_WORDS[ctx.rental.status] || ctx.rental.status}.${ctx.otherTexts ? ' ' + ctx.otherTexts : ''}` : 'No active rental.',
+    ctx.rental ? `RENTAL FACTS: they are the ${ctx.role} of "${ctx.item}" with ${ctx.other}, pickup ${ctx.rental.start_day}, due back ${addDays(ctx.rental.end_day, 1)} (a rental day is 24 hours), status ${STATUS_WORDS[ctx.rental.status] || ctx.rental.status}.${ctx.otherTexts ? ' ' + ctx.otherTexts : ''}${ctx.said ? ` ${ctx.other} just wrote to them: ${JSON.stringify(ctx.said.slice(0, 200))}` : ''}` : 'No active rental.',
     ctx.listings.length ? `Their listings: ${ctx.listings.map(l => `${l.name} ($${l.price_cents / 100}/day)`).join('; ')}.` : 'They have no listings.',
   ].join('\n');
   try {
@@ -114,7 +114,7 @@ export async function statusBackstop(env: Env, user: User, ctx: { rental: Rental
   return true;
 }
 const ABOUT_RE = /^\s*(status\b|update\b|what'?s (going on|happening|the status)|why (isn'?t|hasn'?t|won'?t|doesn'?t|is ?n'?t|no)|did (he|she|they|\w+) (get|see|reply|answer)|is (he|she|they) (coming|getting|there|ok)|where'?s my|has (he|she|they)\b)/i;
-export async function actOn(env: Env, user: User, it: Intent, ctx: { rental: Rental | null; role: 'owner' | 'customer' | null; item?: string | null; otherTexts?: string | null; listings: Listing[] }, raw: string): Promise<boolean> {
+export async function actOn(env: Env, user: User, it: Intent, ctx: { rental: Rental | null; role: 'owner' | 'customer' | null; item?: string | null; other?: string | null; otherTexts?: string | null; listings: Listing[] }, raw: string, via: 'text' | 'web' = 'text'): Promise<boolean> {
   const url = env.APP_URL;
   switch (it.action) {
     case 'message':
@@ -171,20 +171,23 @@ export async function actOn(env: Env, user: User, it: Intent, ctx: { rental: Ren
       await textUser(env, user, `Snap it, price it, done ${url}/list`, 'nudge');
       return true;
     default:
-      await textUser(env, user, `Text what you need: "need a ladder saturday", "drill $10", "cancel", or a message for the other person. Reply STOP to stop texts`, 'rental');
+      /* unclear: point at the chat when there is one; STOP only in real texts, never the web chat (Scott 12/11) */
+      await textUser(env, user, `Not sure what that's for · ${ctx.rental && ctx.other ? `to message ${ctx.other}: ${url}/r/${ctx.rental.id} · ` : ''}or try "need a ladder saturday"${via === 'text' ? ' · Reply STOP to stop texts' : ''}`, 'rental', ctx.rental?.id);
       return true;
   }
 }
 
 export async function intentContext(env: Env, user: User, rental: Rental | null) {
   const listings = (await env.DB.prepare(`SELECT * FROM listings WHERE owner_id = ? AND status = 'live' ORDER BY created_at DESC LIMIT 20`).bind(user.id).all<Listing>()).results;
-  let role: 'owner' | 'customer' | null = null, item: string | null = null, other: string | null = null, otherTexts: string | null = null;
+  let role: 'owner' | 'customer' | null = null, item: string | null = null, other: string | null = null, otherTexts: string | null = null, said: string | null = null;
   if (rental) {
     role = rental.owner_id === user.id ? 'owner' : 'customer';
     item = (await listingById(env.DB, rental.listing_id))?.name || null;
     const o = await userById(env.DB, role === 'owner' ? rental.renter_id : rental.owner_id);
     other = firstName(o?.name || 'them');
     if (o) {
+      /* the other person's last words in this chat (last hour): a reply to them reads as a message */
+      said = (await env.DB.prepare(`SELECT body FROM messages WHERE rental_id = ? AND sender_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1`).bind(rental.id, o.id, now() - 3600e3).first<{ body: string }>().catch(() => null))?.body || null;
       /* what Lendo knows about texts reaching the other person: held (texting-service limit), STOP, last time they texted in */
       const held = (await env.DB.prepare(`SELECT COUNT(*) n FROM outbound_texts WHERE user_id = ? AND provider_id IS NULL AND created_at > ?`).bind(o.id, now() - 3 * 86400e3).first<{ n: number }>())?.n || 0;
       const lastIn = (await env.DB.prepare(`SELECT MAX(created_at) t FROM inbound_texts WHERE user_id = ? AND via = 'text'`).bind(o.id).first<{ t: number | null }>())?.t || null;
@@ -195,7 +198,7 @@ export async function intentContext(env: Env, user: User, rental: Rental | null)
       ].join(' ');
     }
   }
-  return { rental, role, item, other, otherTexts, listings };
+  return { rental, role, item, other, otherTexts, said, listings };
 }
 
 // "in iowa city" / "near park slope" → that city or hood instead of the sender's home
