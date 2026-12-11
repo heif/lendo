@@ -7,6 +7,7 @@ import { requireUser } from '../lib/auth';
 import { listingById, rentalById, userById } from '../lib/db';
 import { askReview, canOpen, claimById, claimFor, entriesFor, judge, KINDS, okRuling, openClaim, passReview, review, say, turn, withdraw } from '../lib/claims';
 import { jsonIn } from '../lib/value';
+import { CAM_I } from '../lib/icons';
 import { firstName, id, money, tzFor } from '../lib/util';
 
 export const claims = new Hono<{ Bindings: Env; Variables: Vars }>();
@@ -27,12 +28,18 @@ async function load(c: any): Promise<{ u: User; r: Rental; cl: Claim | null; rol
   if (!role) return null;
   return { u, r, cl: await claimFor(c.env, r.id), role };
 }
+const CHECK_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+/* photo picker: a chunky button, not the browser's grey "Choose Files"; shows how many were picked */
+const PICKED = "var n=this.files.length,s=this.parentNode.querySelector('.pn');s.textContent=n?n+' photo'+(n>1?'s':'')+' added':'Add photos'";
+function Photos() {
+  return <label class="field photopick"><input type="file" name="photos" accept="image/*" multiple onchange={PICKED} /><span class="btn full"><i dangerouslySetInnerHTML={{ __html: CAM_I }} /><b class="pn">Add photos</b></span><small class="hint">Up to 4</small></label>;
+}
 const text = (f: Record<string, unknown>) => String(f.body || '').trim().slice(0, 2000);
 
 function Say(p: { action: string; label: string; go: string; hint?: string; required?: boolean }) {
   return <form method="post" action={p.action} enctype="multipart/form-data" class="card" style="border:2px solid var(--ink)">
     <label class="field" style="margin-top:0"><span>{p.label}</span><textarea name="body" maxlength={2000} required={p.required !== false} placeholder="What happened, in plain words"></textarea></label>
-    <label class="field"><span>Photos (up to 4)</span><input type="file" name="photos" accept="image/*" multiple style="height:auto;padding:10px 12px" /></label>
+    <Photos />
     <button class="btn pri full" type="submit">{p.go}</button>
     {p.hint ? <div class="hint" style="margin-top:8px">{p.hint}</div> : null}
   </form>;
@@ -54,11 +61,11 @@ claims.get('/r/:id/claim', requireUser, async (c) => {
       <div style="padding:4px 12px 40px;display:flex;flex-direction:column;gap:10px">
         {Head}
         <form method="post" action={base} enctype="multipart/form-data" class="card" style="border:2px solid var(--ink)">
-          <div class="field" style="margin-top:0"><span>Problem</span>
-            <div style="display:flex;flex-direction:column;gap:8px">{(Object.keys(KINDS) as Claim['kind'][]).filter(k => can === 'not_returned' ? k === 'not_returned' : k !== 'not_returned').map((k, i) => <label style="display:flex;gap:8px;align-items:center;font-weight:800"><input type="radio" name="kind" value={k} required checked={i === 0} />{KINDS[k]}</label>)}</div>
-          </div>
-          <label class="field"><span>What happened</span><textarea name="body" maxlength={2000} required placeholder="What’s wrong, and what it costs to fix or replace if you know"></textarea></label>
-          <label class="field"><span>Photos (up to 4)</span><input type="file" name="photos" accept="image/*" multiple style="height:auto;padding:10px 12px" /></label>
+          {can === 'not_returned' ? <><input type="hidden" name="kind" value="not_returned" /><b style="font-size:19px">Not returned</b></> : <div class="field" style="margin-top:0"><span>Problem</span>
+            <div class="kpick">{(Object.keys(KINDS) as Claim['kind'][]).filter(k => k !== 'not_returned').map((k, i) => <label><input type="radio" name="kind" value={k} required checked={i === 0} /><i class="o" dangerouslySetInnerHTML={{ __html: CHECK_SVG }} />{KINDS[k]}</label>)}</div>
+          </div>}
+          <label class="field"><span>What happened</span><textarea name="body" maxlength={2000} required placeholder={can === 'not_returned' ? `When it was due back, and what you’ve heard from ${cu}` : 'What’s wrong, and what it costs to fix or replace if you know'}></textarea></label>
+          <Photos />
           <button class="btn pri full" type="submit">Report it</button>
           <div class="hint" style="margin-top:8px">{cu} gets 24h to answer, then you each get one reply · Lendo’s AI decides from the photos and what you each say, up to the {dep} hold · its decision is final for you both</div>
         </form>
@@ -71,9 +78,9 @@ claims.get('/r/:id/claim', requireUser, async (c) => {
   const rul = cl.ruling ? jsonIn(cl.ruling) : null, fin = cl.final ? jsonIn(cl.final) : null;
   const asked = es.filter(e => e.step === 'review'), iAsked = asked.some(e => e.who === role), otherAsked = asked.some(e => e.who !== role);
   const iOk = role === 'owner' ? cl.owner_ok : role === 'customer' ? cl.customer_ok : 0;
-  const amt = (n: number | null) => (n || 0) > 0 ? `${cu} owes ${money(n!)}` : 'No charge';
+  const amt = (n: number | null) => (n || 0) > 0 ? `${role === 'customer' ? 'You owe' : cu + ' owes'} ${money(n!)}` : 'No charge';
   const name = (e: ClaimEntry) => e.who === 'ai' ? 'Lendo AI' : e.who === 'owner' ? o : cu;
-  const status = cl.status === 'withdrawn' ? 'Withdrawn' : cl.status === 'final' ? `Final · ${amt(cl.final_cents)}` : cl.status === 'ruled' ? `Decision · ${amt(cl.award_cents)}` : cl.status === 'judging' || cl.status === 'reviewing' ? 'Being decided · a few minutes' : `${t!.who === 'owner' ? o : cu}’s turn · by ${when(cl.step_due || Date.now())}`;
+  const status = cl.status === 'withdrawn' ? 'Withdrawn' : cl.status === 'final' ? `Final · ${amt(cl.final_cents)}` : cl.status === 'ruled' ? `Decision · ${amt(cl.award_cents)}` : cl.status === 'judging' || cl.status === 'reviewing' ? 'Being decided · a few minutes' : `${t!.who === role ? 'Your' : (t!.who === 'owner' ? o : cu) + '’s'} turn · by ${when(cl.step_due || Date.now())}`;
 
   return c.html(<Layout title="Problem with a rental" user={u} back={'/r/' + r.id}>
     <div style="padding:4px 12px 60px;display:flex;flex-direction:column;gap:10px">

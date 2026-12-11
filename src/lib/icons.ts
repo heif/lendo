@@ -8,6 +8,7 @@ export const heart = (on: boolean) => `<svg width="34" height="34" viewBox="0 0 
 
 /* detail-line icons (Scott, 12/1): place · time · hold · calendar — chunky, ink, 18px; same shapes as public/i/*.png for emails */
 const I = (d: string) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const CAM_I = I('<path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3V19H4z"/><circle cx="12" cy="13.3" r="3.2"/>');
 export const PIN_I = I('<path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.3"/>');
 export const CLOCK_I = I('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>');
 export const LOCK_I = I('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>');

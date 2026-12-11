@@ -367,6 +367,21 @@ body:has(.promo.pu:not([hidden])) .locbtn{bottom:96px}
 .days button.today.on{background:var(--orange);border-color:var(--ink);color:#fff}
 .days button.today.on small{color:#fff}
 .days button.today b{margin-top:6px}
+/* claim problem picker: big rows, picked one orange with a check */
+.kpick{display:flex;flex-direction:column;gap:8px}
+.kpick label{display:flex;align-items:center;gap:12px;height:54px;padding:0 14px;border-radius:12px;border:2px solid var(--ink);background:#fff;font-size:17px;font-weight:800;cursor:pointer;position:relative}
+.field .kpick input{position:absolute;opacity:0;width:1px;height:1px;margin:0;padding:0;border:0}
+.kpick .o{width:26px;height:26px;border-radius:50%;border:3px solid var(--ink);display:grid;place-items:center;flex-shrink:0;color:transparent}
+.kpick label:has(input:checked){background:var(--orange);color:#fff;box-shadow:3px 3px 0 var(--ink)}
+.kpick label:has(input:checked) .o{background:var(--ink);color:#fff}
+.kpick label:has(input:focus-visible){outline:3px solid var(--ink);outline-offset:2px}
+/* claim photos: chunky button over a hidden file input */
+.photopick{position:relative}
+.field.photopick input{position:absolute;inset:0;opacity:0;height:100%;cursor:pointer}
+.photopick .btn{pointer-events:none;margin-bottom:0;font-size:15px}
+.field .photopick .btn,.photopick .btn{display:flex;margin-bottom:0}
+.photopick small{display:block;margin-top:5px}
+.photopick .btn i{display:flex}
 .thumbs-pick{display:flex;gap:10px}
 .thumbs-pick button{flex:1;height:56px;border-radius:14px;border:2px solid var(--line);background:#fff;font-size:28px;cursor:pointer}
 .thumbs-pick button.on{border-color:var(--ink);background:var(--cream);box-shadow:2px 2px 0 var(--ink)}
