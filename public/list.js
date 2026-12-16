@@ -9,7 +9,6 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
   var CFG = window.LENDO_LIST || {}, MIN = CFG.minPrice || 1;
   /* Where are the things kept? Neighborhood only (Scott, 12/5): one question, nothing finer than a neighborhood, and it says the address is never shown.
      Home saved and you're there (or no GPS) → nothing to ask. The exact place is agreed by text once a rental is confirmed */
-  var LOCK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
   var escA = function (x) { return String(x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   function needWhere(go) { needWhere0(function () { needName(go); }); }
   function needWhere0(go) {
@@ -20,7 +19,6 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     o.innerHTML = '<div class="where-in"><b>Neighborhood?</b>'
       + '<form><div class="where-box"><input name="p" aria-label="Neighborhood" placeholder="West Village" value="' + escA(CFG.hood || '') + '" autocomplete="off" autocapitalize="words" enterkeyhint="done" required minlength="2" maxlength="60"><button type="button" class="where-x" aria-label="Clear" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
       + '<div class="where-sug" hidden></div>'
-      + '<p class="where-note">' + LOCK + '<span>Never your address</span></p>'
       + '<button class="cta" type="submit">NEXT</button></form>'
       + '<small class="where-err" hidden>Couldn’t find that · check the spelling</small></div>';
     document.body.appendChild(o); var inp = o.querySelector('input'), fm = o.querySelector('form'), xb = o.querySelector('.where-x'), sug = o.querySelector('.where-sug'); if (!inp.value) setTimeout(function () { inp.focus(); }, 50);
@@ -659,7 +657,7 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     if (q.k === 'code') h = card(n, 'Code we texted', AUTH.dev ? 'DEV code ' + AUTH.dev : '', '<input class="q-in" id="qv" inputmode="numeric" autocomplete="one-time-code" maxlength="6" style="letter-spacing:.3em">', 'Confirm');
     if (q.k === 'fname') h = card(n, 'Your first name', '', '<input class="q-in" id="qv" autocomplete="given-name" maxlength="40" value="' + esc((ME && ME.name) || PNAME) + '">', 'Next');
     if (q.k === 'email') h = card(n, 'Your email', 'Only for receipts and anything a text misses', '<input class="q-in" id="qv" type="email" inputmode="email" autocomplete="email" maxlength="120" placeholder="you@email.com" value="' + esc((ME && ME.email) || '') + '">', 'Next', false);
-    if (q.k === 'hood') h = card(n, 'Neighborhood?', '<span class="where-note">' + LOCK + '<span>Never your address</span></span>', '<input class="q-in" id="qv" maxlength="60" placeholder="West Village" value="' + esc(CFG.hood || '') + '">', 'Next', false);
+    if (q.k === 'hood') h = card(n, 'Neighborhood?', '', '<input class="q-in" id="qv" maxlength="60" placeholder="West Village" value="' + esc(CFG.hood || '') + '">', 'Next', false);
     $('qCard').innerHTML = h; setTip($('qTip'), q.k === 'price' ? parseInt(s.price, 10) || 0 : 0); var v = $('qv'); if (v && !soft) setTimeout(function () { try { v.focus({ preventScroll: true }); } catch (e) {} }, 60);
   }
   function card(k, title, sub, body, next, skip) {
