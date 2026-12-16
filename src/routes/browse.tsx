@@ -733,6 +733,26 @@ browse.get('/sms', (c) => {
   );
 });
 
+// ---------- Promo details (Scott, 12/16: the promo card's "How it works" link lands here; a basic page for now, to be worked on) ----------
+browse.get('/promo', async (c) => {
+  const u = c.get('user');
+  const UL = 'margin:0;padding-left:20px;font-size:17px;font-weight:700;line-height:1.5';
+  return c.html(
+    <Layout title="List 10, get $10" user={u} promo={false}>
+      <section class="sec" style="border-bottom:0">
+        <h2 style="font-size:30px;font-weight:900;letter-spacing:-.02em;margin:0 0 12px">List 10, get $10</h2>
+        <ul style={UL}>
+          <li>List 10 things you own</li>
+          <li>A 2-min FaceTime to check the items</li>
+          <li>$10 sent the next day</li>
+          <li>For the first 10,000 NYC items</li>
+        </ul>
+        <a class="btn pri full" href="/list" style="margin-top:18px">LIST SOMETHING</a>
+      </section>
+    </Layout>
+  );
+});
+
 // ---------- Terms of Service (basic; full version later) ----------
 browse.get('/terms', async (c) => {
   const cap = await guaranteeCap(c.env);

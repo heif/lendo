@@ -161,7 +161,7 @@ const listPage = async (c: any) => {
           <div class="dn4-ok"><span class="dn2-tick" aria-hidden="true">✓</span><span id="dnHead">Posted</span></div>
           <a class="cta dn4-txt" id="dnText" href="#" hidden>TEXT OK TO GET REQUESTS</a>
           <div id="dnNextBox">
-            <div class="promo10" id="dnPromo" hidden><em>NYC · THIS WEEK</em><b>List 10, get $10</b><div class="promo10-boxes" id="dnBoxes"></div><div class="promo10-nyc"><i id="dnNycBar"></i></div><span id="dnNyc"></span></div>
+            <div class="promo10" id="dnPromo" hidden><em>NYC · THIS WEEK</em><b>List 10, get $10</b><div class="promo10-boxes" id="dnBoxes"></div><div class="promo10-nyc"><i id="dnNycBar"></i></div><div class="promo10-foot"><span id="dnNyc"></span><a href="/promo">How it works</a></div></div>
             <div class="dn4-card">
             <div class="lf-h dn4-q">List something else?</div>
             <form class="iblank dn4-type" id="nxForm" action="#" autocomplete="off"><input id="nxType" aria-label="Type anything" placeholder="Type anything" autocomplete="off" autocapitalize="words" enterkeyhint="go" /><div class="stk1-ac" id="nxAc" hidden></div></form>
