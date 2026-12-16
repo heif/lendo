@@ -744,7 +744,7 @@ browse.get('/promo', async (c) => {
         <ul style={UL}>
           <li>List 10 things you own</li>
           <li>A 2-min FaceTime to check the items</li>
-          <li>$10 sent the next day</li>
+          <li>$10 paid out by Stripe</li>
           <li>For the first 10,000 NYC items</li>
         </ul>
         <a class="btn pri full" href="/list" style="margin-top:18px">LIST SOMETHING</a>
