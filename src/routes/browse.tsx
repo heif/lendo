@@ -452,7 +452,7 @@ export const personPage = async (c: Ctx, uid: string) => {
         {me ? <a class="btn pri full" style="margin-top:12px" href="/list">LIST MORE STUFF</a> : null}
         {me && promoN !== null && (() => { const h = hereOf(c, who); return !!h && inNycMetro(h[0], h[1]); })() ? (
           <div style="margin-top:14px">
-            <PromoCard mine={promoN} nyc={promoNyc} />
+            <PromoCard slim mine={promoN} nyc={promoNyc} />
             <div class="hint" style="margin-top:8px">{promoN >= 10 ? '10 of 10 · Lendo will text you to set up a 2-min FaceTime to check the items · $10 sent next day · plus a $10 free rental' : 'Then a 2-min FaceTime to check the items · $10 sent next day · plus a $10 free rental'}</div>
           </div>
         ) : null}
