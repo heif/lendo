@@ -77,7 +77,7 @@ export async function createListing(env: Env, ctx: { waitUntil(p: Promise<unknow
   return lid;
 }
 
-/* Someone who signed up in the middle of listing got only "Got it · back to your listing" (webhooks.ts, Scott 12/5).
+/* Someone who signed up in the middle of listing got only "✓ Got it. Now go back to Safari" (pairedReply in webhooks.ts, Scott 12/5 + 12/16).
    Their welcome comes here, once, with their first posted item. `signup.welcomed` is written first so a batch of items sends one text */
 export async function welcomePosted(env: Env, u: User, name: string, hood: string | null): Promise<boolean> {
   const due = await env.DB.prepare(`SELECT 1 FROM events WHERE kind = 'signup.welcome_due' AND user_id = ? LIMIT 1`).bind(u.id).first();

@@ -189,10 +189,10 @@ async function inboundText(c: Context<{ Bindings: Env; Variables: Vars }>, phone
     const LEGAL = ` · Lendo texts cover logins, rentals and alerts you turn on · msg frequency varies · msg & data rates may apply · reply HELP for help, STOP to opt out${TERMS}`;
     if (rq) { await textUser(c.env, nu, `Welcome! Finish renting the ${rq.name} here: ${link}${LEGAL}`, 'login'); return c.json({ ok: true, rent: rq.id }); }
     /* they came from a page (login button, listing, renting): the page logs itself in — no question, nothing to answer; back to what they were doing (Scott, 11/29) */
-    /* mid-listing (Scott, 12/5): keep them on the job — a short "back to your listing" now, the welcome once the item is posted (welcomePosted in create-listing.ts) */
+    /* mid-listing (Scott, 12/5): keep them on the job — a short "go back" now (pairedReply), the welcome once the item is posted (welcomePosted in create-listing.ts) */
     const listing = !!pNext && pNext.startsWith('/list');
     if (paired && listing) await logEvent(c.env.DB, 'signup.welcome_due', { user: nu.id });
-    if (paired) { await textUser(c.env, nu, `${listing ? 'Got it · back to your listing' : 'Welcome to Lendo! Back to your browser to keep going'}${LEGAL}`, 'login'); await logEvent(c.env.DB, 'signup.step', { user: nu.id, data: { step: 'paired' } }); return c.json({ ok: true, paired: true, welcomed: true }); } /* mid-rent: the link can't wait for the 3 taps */
+    if (paired) { await textUser(c.env, nu, pairedReply(listing, sms, LEGAL), 'login'); await logEvent(c.env.DB, 'signup.step', { user: nu.id, data: { step: 'paired' } }); return c.json({ ok: true, paired: true, welcomed: true }); } /* mid-rent: the link can't wait for the 3 taps */
     /* 3-tap signup (Scott, 11/28): OK → neighborhood → contact card → 👍 link. Three replies = past Apple's unknown-sender filter + Linq's 3-reply target; no link until the end */
     const giftLine = gift ? (giftVar === 'a' ? '$5 off your first rental of an item $15/day+ is on · ' : 'Your $5 gift card is on your first rental of an item $15/day+ · ') : '';
     await textUser(c.env, nu, `Welcome! ${giftLine}${THING_Q}${LEGAL}`, 'login');
@@ -407,4 +407,12 @@ export async function handleText(c: Context<{ Bindings: Env; Variables: Vars }>,
   if (/^\W*(yes|y|no|n)\W*$/i.test(text)) { await logEvent(c.env.DB, 'text.bare_answer', { user: user.id, rental: tgt.id, data: { text } }); await textUser(c.env, user, `Nothing waiting on a YES or NO right now · ${c.env.APP_URL}/r/${tgt.id}`, 'rental', tgt.id); return c.json({ ok: true }); }
   if (text) await relay(c.env, tgt, user, text.slice(0, 500), 'text');
   return c.json({ ok: true });
+}
+
+/* The reply to someone whose first text came from a page's "Text OK to Lendo" button: one plain instruction and nothing else
+   (Scott, 12/16: a first-time tester didn't know where to go from Messages; "back to your listing" didn't read as an instruction).
+   iMessage: no legal line — it sits under the button they tapped, and the carrier confirmation rule is for SMS. The SMS line keeps it */
+export function pairedReply(listing: boolean, sms: boolean, legal: string): string {
+  const where = sms ? 'your browser' : 'Safari';
+  return `${listing ? '✓ Got it' : '✓ Welcome to Lendo'}. Now go back to ${where}${sms ? legal : ''}`;
 }

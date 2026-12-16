@@ -5,6 +5,7 @@ import { welcomePosted } from '../src/lib/create-listing';
 import { setUserHood } from '../src/lib/where';
 import { fuzz, HOOD_FUZZ } from '../src/lib/util';
 import { logEvent } from '../src/lib/log';
+import { pairedReply } from '../src/routes/webhooks';
 
 const E = env as any;
 let n = 0;
@@ -45,5 +46,15 @@ describe('neighborhood only', () => {
     let far = 0;
     for (let i = 0; i < 200; i++) { const [la] = fuzz(40.7465, -74.0014, HOOD_FUZZ); const d = Math.abs(la - 40.7465); expect(d).toBeLessThanOrEqual(HOOD_FUZZ); if (d > 0.0009) far++; }
     expect(far).toBeGreaterThan(0);
+  });
+});
+
+describe('reply to a page\'s Text OK (12/16)', () => {
+  it('iMessage: one plain instruction, no legal line', () => {
+    expect(pairedReply(true, false, ' · LEGAL')).toBe('✓ Got it. Now go back to Safari');
+    expect(pairedReply(false, false, ' · LEGAL')).toBe('✓ Welcome to Lendo. Now go back to Safari');
+  });
+  it('SMS line keeps the legal line', () => {
+    expect(pairedReply(true, true, ' · LEGAL')).toBe('✓ Got it. Now go back to your browser · LEGAL');
   });
 });
