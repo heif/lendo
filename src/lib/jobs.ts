@@ -4,6 +4,8 @@ import { nearestHood } from './weekly';
 import { createListing } from './create-listing';
 import { textUser } from './blooio';
 import { itemLink } from './urls';
+import { purgeDemo } from './purge-demo';
+import { logEvent } from './log';
 
 async function flux(env: Env, prompt: string): Promise<ArrayBuffer | null> {
   const r: any = await env.AI!.run('@cf/black-forest-labs/flux-1-schnell' as any, { prompt, steps: 8 } as any);
@@ -51,6 +53,13 @@ JOBS.old_handle_scott = async (env) => {
 JOBS.week_auto = async (env) => {
   const r = await env.DB.prepare(`UPDATE listings SET week_cents = CAST(ROUND(price_cents * 7 * 0.7 / 100.0) AS INTEGER) * 100 WHERE week_cents IS NULL OR week_cents != CAST(ROUND(price_cents * 7 * 0.7 / 100.0) AS INTEGER) * 100`).run();
   return 'reset ' + (r.meta.changes || 0);
+};
+
+// Heif 12/16: remove the fake Iowa City showcase data (backup in R2 first; see purge-demo.ts)
+JOBS.purge_demo_iac = async (env) => {
+  const out = await purgeDemo(env);
+  await logEvent(env.DB, 'admin.demo_purged', { data: { result: out.slice(0, 500) } }).catch(() => {});
+  return out;
 };
 
 export async function runJobs(env: Env, ctx: ExecutionContext) {

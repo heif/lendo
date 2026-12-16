@@ -816,6 +816,7 @@ browse.get('/c/:key{.+}', (c) => {
 });
 browse.get('/p/:key{.+}', async (c) => {
   const key = c.req.param('key');
+  if (key.startsWith('backups/')) return c.notFound(); // data backups live in the same bucket, never served
   // rental files (pickup/return photos, signed promise) only for the two people in that rental
   const rm = key.match(/^rentals\/([^/]+)\//);
   if (rm) { const u = c.get('user'); const r = u ? await c.env.DB.prepare('SELECT owner_id, renter_id FROM rentals WHERE id = ?').bind(rm[1]).first<{ owner_id: string; renter_id: string }>() : null; if (!r || (r.owner_id !== u!.id && r.renter_id !== u!.id)) return c.notFound(); }

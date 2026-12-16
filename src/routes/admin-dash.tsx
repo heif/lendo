@@ -370,7 +370,6 @@ export function registerDash(admin: A) {
       {demoNav('/admin/demo')}
       <p class="hint">Fake users, items and rentals (the showcase city). Kept out of every other admin tab and the dashboard numbers</p>
       <div class="ad-wrap"><table class="ad-t"><tr><th>Fake users</th><th>Fake items</th><th>Fake rentals</th><th>Log rows</th></tr><tr><td class="n">{n?.u}</td><td class="n">{n?.l}</td><td class="n">{n?.r}</td><td class="n">{n?.e}</td></tr></table></div>
-      <form method="post" action="/admin/demo/fixland" style="margin-top:12px"><button class="btn sm" type="submit">Move fake items off water/parks</button></form>
     </Shell>);
   });
   const logQuery = (q: Record<string, string>) => {
