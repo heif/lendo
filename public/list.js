@@ -23,8 +23,6 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
       + '<button class="cta" type="submit">NEXT</button></form>'
       + '<small class="where-err" hidden>Couldn’t find that · check the spelling</small></div>';
     document.body.appendChild(o); var inp = o.querySelector('input'), fm = o.querySelector('form'); if (!inp.value) setTimeout(function () { inp.focus(); }, 50);
-    /* fill it in from where the phone is (12/16: a tester in Clinton Hill had to type it, then it bounced); never over what they typed */
-    if (!inp.value && g) fetch('/api/hood?lat=' + g[0] + '&lng=' + g[1]).then(function (r) { return r.json(); }).then(function (j) { if (j && j.hood_short && !inp.value) { inp.value = j.hood_short; inp.blur(); } }).catch(function () {});
     fm.addEventListener('submit', function (e) { e.preventDefault(); var bt = o.querySelector('.cta'); bt.disabled = true; bt.textContent = 'FINDING…';
       fetch('/api/me/where', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hood: inp.value }) }).then(function (r) { return r.json(); })
         .then(function (j) { if (!(j && j.ok)) throw 0; window._gps = null; /* the pin comes from the neighborhood, not from where the phone is */ CFG.home = { lat: j.lat, lng: j.lng, label: j.hood }; CFG.hood = j.hood; CFG.whereOk = true; o.remove(); go(); })
