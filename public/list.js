@@ -710,6 +710,8 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
       .catch(function () { $('qCard').innerHTML = '<div class="q-h">Didn’t go through</div><button type="button" class="cta q-next" id="qRetry">TRY AGAIN</button>'; $('qRetry').onclick = listIt; });
   }
 
+  /* a page taller than the screen pins its button to the bottom: mark it so the bar gets its top line (list.css) */
+  if (window.ResizeObserver) { var pinRO = new ResizeObserver(function (es) { es.forEach(function (e) { var sc = e.target, lf = sc.closest('.lf'); if (lf) lf.classList.toggle('lf-pin', sc.scrollHeight > sc.clientHeight + 2); }); }); [].forEach.call(document.querySelectorAll('.lf-scroll'), function (sc) { pinRO.observe(sc); }); }
   // gps once (silent)
   if (navigator.geolocation) navigator.geolocation.getCurrentPosition(function (p) { window._gps = [p.coords.latitude, p.coords.longitude]; }, function () {}, { timeout: 6000 });
   clockT = setInterval(function () { if (step === 'review') $('rvCount').textContent = shots.length + ' in ' + clock(); }, 1000);
