@@ -18,11 +18,22 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     if (h && !far) { CFG.whereOk = true; go(); return; }
     var o = document.createElement('div'); o.className = 'where-sh';
     o.innerHTML = '<div class="where-in"><b>Neighborhood?</b>'
-      + '<form><input name="p" aria-label="Neighborhood" placeholder="West Village" value="' + escA(CFG.hood || '') + '" autocomplete="off" autocapitalize="words" enterkeyhint="done" required minlength="2" maxlength="60">'
+      + '<form><div class="where-box"><input name="p" aria-label="Neighborhood" placeholder="West Village" value="' + escA(CFG.hood || '') + '" autocomplete="off" autocapitalize="words" enterkeyhint="done" required minlength="2" maxlength="60"><button type="button" class="where-x" aria-label="Clear" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
+      + '<div class="where-sug" hidden></div>'
       + '<p class="where-note">' + LOCK + '<span>Never your address</span></p>'
       + '<button class="cta" type="submit">NEXT</button></form>'
       + '<small class="where-err" hidden>Couldn’t find that · check the spelling</small></div>';
-    document.body.appendChild(o); var inp = o.querySelector('input'), fm = o.querySelector('form'); if (!inp.value) setTimeout(function () { inp.focus(); }, 50);
+    document.body.appendChild(o); var inp = o.querySelector('input'), fm = o.querySelector('form'), xb = o.querySelector('.where-x'), sug = o.querySelector('.where-sug'); if (!inp.value) setTimeout(function () { inp.focus(); }, 50);
+    /* filled in from where the phone is, as a start only (Scott, 12/16: the tester listed from a cafe, home was Clinton Hill): the ✕ clears it in one tap, and typing shows neighborhoods to tap */
+    var xOn = function () { xb.hidden = !inp.value; }; xOn();
+    if (!inp.value && g) fetch('/api/hood?lat=' + g[0] + '&lng=' + g[1]).then(function (r) { return r.json(); }).then(function (j) { if (j && j.hood_short && !inp.value) { inp.value = j.hood_short; inp.blur(); xOn(); } }).catch(function () {});
+    xb.addEventListener('click', function () { inp.value = ''; xOn(); sug.hidden = true; inp.focus(); });
+    var sugN = 0;
+    inp.addEventListener('input', function () { xOn(); o.querySelector('.where-err').hidden = true; var v = inp.value.trim(), n = ++sugN; if (v.length < 2) { sug.hidden = true; return; }
+      fetch('/api/hoods/suggest?q=' + encodeURIComponent(v)).then(function (r) { return r.json(); }).then(function (j) { if (n !== sugN) return; var hs = ((j && j.hoods) || []).filter(function (h) { return h.toLowerCase() !== inp.value.trim().toLowerCase(); });
+        sug.innerHTML = hs.map(function (h) { return '<button type="button" data-h="' + escA(h) + '">' + escA(h) + '</button>'; }).join(''); sug.hidden = !hs.length; }).catch(function () {}); });
+    sug.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    sug.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; inp.value = b.dataset.h; xOn(); sug.hidden = true; inp.blur(); });
     fm.addEventListener('submit', function (e) { e.preventDefault(); var bt = o.querySelector('.cta'); bt.disabled = true; bt.textContent = 'FINDING…';
       fetch('/api/me/where', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hood: inp.value }) }).then(function (r) { return r.json(); })
         .then(function (j) { if (!(j && j.ok)) throw 0; window._gps = null; /* the pin comes from the neighborhood, not from where the phone is */ CFG.home = { lat: j.lat, lng: j.lng, label: j.hood }; CFG.hood = j.hood; CFG.whereOk = true; o.remove(); go(); })

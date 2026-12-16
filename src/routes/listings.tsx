@@ -8,7 +8,7 @@ import { Hono } from 'hono';
 import { cutoutUrl } from '../lib/cutout';
 import { smsHref } from '../lib/blooio';
 import { logErr, logEvent } from '../lib/log';
-import { setUserHood, setUserWhere, tidyCross } from '../lib/where';
+import { setUserHood, setUserWhere, tidyCross, hoodSuggest } from '../lib/where';
 import { cleanFirst, lookClean, rankStock } from '../lib/stock';
 import { localToday } from '../lib/util';
 import { checkListingPhoto } from '../lib/photo-check';
@@ -283,6 +283,8 @@ listings.get('/api/stock', async (c) => {
     return c.json({ imgs });
   } catch (e) { await logErr(c.env.DB, 'stock search', e); return c.json({ imgs: [] }); }
 });
+/* neighborhood names while typing (listing flow's Neighborhood? sheet) */
+listings.get('/api/hoods/suggest', async (c) => { c.header('cache-control', 'public, max-age=600'); return c.json({ hoods: await hoodSuggest(c.env, String(c.req.query('q') || '').slice(0, 40)) }); });
 /* where your things are (asked before posting when there's no GPS and no saved spot) */
 listings.post('/api/me/where', async (c) => {
   const u = c.get('user'); if (!u) return c.json({ error: 'login' }, 401);

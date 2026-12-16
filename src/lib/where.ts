@@ -126,3 +126,16 @@ export async function hoodByName(env: Env, typed: string): Promise<{ lat: number
   }
   return null;
 }
+
+/* suggestions while someone types a neighborhood ("cli" → Clinton Hill, Clinton): the city directory's names first, then the
+   NTA polygon names; a match starts the name or one of its words. At most 4 */
+export async function hoodSuggest(env: Env, q: string): Promise<string[]> {
+  const t = q.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); if (t.length < 2) return [];
+  const names: string[] = [], seen = new Set<string>();
+  const add = (n: string) => { const k = squash(n); if (k && !seen.has(k)) { seen.add(k); names.push(n); } };
+  for (const ct of CITIES) for (const h of ct.hoods) if (!h.r) add(h.name);
+  for (const h of await loadHoods(env).catch(() => [])) for (const part of h.name.replace(/\s*\([^)]*\)/g, '').split('-')) add(part.trim());
+  const norm = (n: string) => n.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const starts = names.filter(n => norm(n).startsWith(t)), words = names.filter(n => !norm(n).startsWith(t) && (' ' + norm(n)).includes(' ' + t));
+  return [...starts, ...words].slice(0, 4);
+}

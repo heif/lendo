@@ -1,7 +1,7 @@
 // Listing-flow neighborhood (12/16 tester): a hood Lendo already knows is found without a geocoder
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
-import { hoodByName } from '../src/lib/where';
+import { hoodByName, hoodSuggest } from '../src/lib/where';
 
 describe('hoodByName', () => {
   it('finds known neighborhoods however they are typed', async () => {
@@ -12,5 +12,13 @@ describe('hoodByName', () => {
   it('returns null for unknown text', async () => {
     expect(await hoodByName(env as any, 'Zzyzx Flats')).toBeNull();
     expect(await hoodByName(env as any, 'ab')).toBeNull();
+  });
+});
+
+describe('hoodSuggest', () => {
+  it('suggests neighborhoods while typing', async () => {
+    expect((await hoodSuggest(env as any, 'cli'))[0]).toBe('Clinton Hill');
+    expect(await hoodSuggest(env as any, 'c')).toEqual([]);
+    expect((await hoodSuggest(env as any, 'zzqx')).length).toBe(0);
   });
 });
