@@ -67,8 +67,10 @@ export const homePage = async (c: Ctx, opt: { center?: number[]; zoom?: number; 
   const inLive = !isNaN(vLat) && !isNaN(vLng) && CITIES.some(ct => ct.id === 'nyc' && vLng >= ct.bbox[0] - 0.6 && vLng <= ct.bbox[2] + 0.6 && vLat >= ct.bbox[1] - 0.45 && vLat <= ct.bbox[3] + 0.45);
   const away = !u && !isNaN(vLat) && !inLive;
   const mapbox = !!c.env.MAPBOX_PUBLIC_TOKEN;
-  /* "Add Lendo to contacts" card (Scott, 12/16): iPhones turn off links in texts from numbers that aren't saved contacts, so a signed-in iPhone sees this until they tap it or ✕ (cookie lc, 1 year) */
-  const addCard = !!u && !!c.env.LENDO_NUMBER && /iPhone/.test(c.req.header('user-agent') || '') && !/(?:^|;\s*)lc=1/.test(c.req.header('cookie') || '');
+  /* "Add Lendo to contacts" card (Scott, 12/16): iPhones turn off links in texts from numbers that aren't saved contacts, so a signed-in iPhone sees this until they tap it or ✕ (cookie lc, 1 year).
+     Not on a first look around: only once they have a rental (either side) or a posted item, when texts with links start to matter */
+  const addOk = !!u && !!c.env.LENDO_NUMBER && /iPhone/.test(c.req.header('user-agent') || '') && !/(?:^|;\s*)lc=1/.test(c.req.header('cookie') || '');
+  const addCard = addOk && (!!u!.has_rentals || !!(await c.env.DB.prepare(`SELECT 1 FROM listings WHERE owner_id = ? AND status != 'removed' LIMIT 1`).bind(u!.id).first().catch(() => null)));
   const [strip, showTicker] = await Promise.all([pickStrip(c.env, u, { city: cityAt(center[0], center[1]), ua: c.req.header('user-agent') || '', cookie: c.req.header('cookie') || '' }), tickerOn(c.env)]);
   const cfg = JSON.stringify({ emo: EMOJI_JSON, user: !!u, num: (c.env.LENDO_NUMBER || '').replace(/\D/g, '').slice(-10), ipLoc: !isNaN(vLat) && !isNaN(vLng) ? [vLng, vLat] : null, away, visitorCity: away ? (cf.city || '') : '', wantedPromo: c.env.WANTED_PROMO === 'true', token: c.env.MAPBOX_PUBLIC_TOKEN || '', style: c.env.MAPBOX_STYLE_URL || 'mapbox://styles/mapbox/light-v11', center, zoom: opt.zoom || (() => { const z = parseFloat(c.req.query('z') || ''); return z >= 3 && z <= 18 ? z : 14.5; })(), q: opt.q || "", pinned: !!opt.center, hasHome: !!(u?.lat) || cq.length === 2 && cq.every(n => !isNaN(n)) });
   return c.html(
