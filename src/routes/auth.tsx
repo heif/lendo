@@ -31,11 +31,10 @@ auth.get('/login', async (c) => {
     <Layout title="Log in" user={null}>
       {/* text-first: the person texts Lendo, so Lendo is never an unknown sender; Lendo texts back a login link. The code form stays right below */}
       {num10(c.env) ? <div class="lg-top" style="padding:22px 16px 0">
-        {/* back from Messages (Scott, 12/16: a first-time tester didn't know the page carries on by itself): the page says it is waiting, dots bounce, the logo hand drums.
-            Shows only after the button was tapped. No button on it (Scott, 12/16); never a dead end: no OK after 12s puts the Text OK button back */}
+        {/* back from Messages (Scott, 12/16: a first-time tester didn't know the page carries on by itself): one line, "Logging you in" (Lendo's job, nothing for them to do; not "Waiting for your OK", which reads as a task), dots bounce, the logo hand drums.
+            Shows only after the button was tapped. No button on it (Scott, 12/16); never a dead end: no text after 8s puts the Text OK button back */}
         <div id="lgWait" class="lg-wait" hidden>
-          <h2 class="lg-msg">Waiting for your OK<span class="lg-dots" aria-hidden="true"><i></i><i></i><i></i></span></h2>
-          <p>This page moves on by itself</p>
+          <h2 class="lg-msg">Logging you in<span class="lg-dots" aria-hidden="true"><i></i><i></i><i></i></span></h2>
         </div>
         <h2 class="lg-msg">Log in by text</h2>
         <a class="btn pri full sms-only" href={smsHref(c.env, `${LOGIN_TEXT} · ${pair}`)} style="display:grid;place-items:center;text-decoration:none">💬 Text OK to Lendo</a>
@@ -44,7 +43,7 @@ auth.get('/login', async (c) => {
           <p class="hint" style="margin:10px 0 0">Scan with your phone’s camera to text Lendo</p></div>
         <script src="/qrgen.js"></script>
         <script dangerouslySetInnerHTML={{ __html: `(function(){var q=document.getElementById('lgQr');if(!q||!window.qrcode||!matchMedia('(pointer:fine)').matches)return;var qr=qrcode(0,'M');qr.addData(q.dataset.sms);qr.make();var m=qr.getModuleCount(),s=5,pad=2,c=document.createElement('canvas');c.width=c.height=(m+pad*2)*s;var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.fillStyle='#1E3A2B';for(var r=0;r<m;r++)for(var k=0;k<m;k++)if(qr.isDark(r,k))g.fillRect((k+pad)*s,(r+pad)*s,s,s);q.appendChild(c)})();(function(){var t0=Date.now(),busy=0;function poll(){if(busy||Date.now()-t0>6e5)return;busy=1;fetch('/api/auth/pair',{headers:{accept:'application/json'}}).then(function(r){return r.json()}).then(function(j){busy=0;if(j.go){location.replace(j.go)}else setTimeout(poll,2000)}).catch(function(){busy=0;setTimeout(poll,4000)})}poll();document.addEventListener('visibilitychange',function(){if(!document.hidden)poll()})})()` }} />
-        <script dangerouslySetInnerHTML={{ __html: `(function(){var w=document.getElementById('lgWait'),top=w.parentNode,b=top.querySelector('a.sms-only'),sent=0,on=0,iv=0;if(!b)return;b.addEventListener('click',function(){sent=1});function rest(v){[].forEach.call(top.children,function(e){if(e!==w&&e.tagName!=='SCRIPT')e.style.display=v})}function show(){if(!sent||on||document.hidden)return;on=1;rest('none');w.hidden=false;var d=function(){if(!document.hidden&&window.lendoHand)window.lendoHand('drum')};d();iv=setInterval(d,3200);setTimeout(function(){clearInterval(iv);w.hidden=true;rest('');sent=0;on=0},12000)}document.addEventListener('visibilitychange',show);window.addEventListener('pageshow',show);window.addEventListener('focus',show)})()` }} />
+        <script dangerouslySetInnerHTML={{ __html: `(function(){var w=document.getElementById('lgWait'),top=w.parentNode,b=top.querySelector('a.sms-only'),sent=0,on=0,iv=0;if(!b)return;b.addEventListener('click',function(){sent=1});function rest(v){[].forEach.call(top.children,function(e){if(e!==w&&e.tagName!=='SCRIPT')e.style.display=v})}function show(){if(!sent||on||document.hidden)return;on=1;rest('none');w.hidden=false;var d=function(){if(!document.hidden&&window.lendoHand)window.lendoHand('drum')};d();iv=setInterval(d,3200);setTimeout(function(){clearInterval(iv);w.hidden=true;rest('');sent=0;on=0},8000)}document.addEventListener('visibilitychange',show);window.addEventListener('pageshow',show);window.addEventListener('focus',show)})()` }} />
         <button type="button" class="lg-alt" onclick="var f=document.getElementById('lgCode');f.hidden=false;this.hidden=true;f.querySelector('input[name=phone]').focus()">Another way</button>
       </div> : null}
       {/* text-first: the code form opens from "Another way" (open by default with ?code=1, and whenever there is no Lendo number) */}
