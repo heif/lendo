@@ -9,7 +9,7 @@ import { guaranteeCap } from '../lib/claims';
 import { Hono, type Context } from 'hono';
 import { GIFT_TEXT, smsHref } from '../lib/blooio';
 import { Flag } from '../lib/flags';
-import { SEND_SVG } from '../lib/icons';
+import { SEND_SVG, ADD_CONTACT_SVG, X_SVG } from '../lib/icons';
 import { logEvent } from '../lib/log';
 import { saveSearch } from '../lib/alerts';
 import { localToday } from '../lib/util';
@@ -66,6 +66,8 @@ export const homePage = async (c: Ctx, opt: { center?: number[]; zoom?: number; 
   const inLive = !isNaN(vLat) && !isNaN(vLng) && CITIES.some(ct => ct.id === 'nyc' && vLng >= ct.bbox[0] - 0.6 && vLng <= ct.bbox[2] + 0.6 && vLat >= ct.bbox[1] - 0.45 && vLat <= ct.bbox[3] + 0.45);
   const away = !u && !isNaN(vLat) && !inLive;
   const mapbox = !!c.env.MAPBOX_PUBLIC_TOKEN;
+  /* "Add Lendo to contacts" card (Scott, 12/16): iPhones turn off links in texts from numbers that aren't saved contacts, so a signed-in iPhone sees this until they tap it or ✕ (cookie lc, 1 year) */
+  const addCard = !!u && !!c.env.LENDO_NUMBER && /iPhone/.test(c.req.header('user-agent') || '') && !/(?:^|;\s*)lc=1/.test(c.req.header('cookie') || '');
   const [strip, showTicker] = await Promise.all([pickStrip(c.env, u, { city: cityAt(center[0], center[1]), ua: c.req.header('user-agent') || '', cookie: c.req.header('cookie') || '' }), tickerOn(c.env)]);
   const cfg = JSON.stringify({ emo: EMOJI_JSON, user: !!u, num: (c.env.LENDO_NUMBER || '').replace(/\D/g, '').slice(-10), ipLoc: !isNaN(vLat) && !isNaN(vLng) ? [vLng, vLat] : null, away, visitorCity: away ? (cf.city || '') : '', wantedPromo: c.env.WANTED_PROMO === 'true', token: c.env.MAPBOX_PUBLIC_TOKEN || '', style: c.env.MAPBOX_STYLE_URL || 'mapbox://styles/mapbox/light-v11', center, zoom: opt.zoom || (() => { const z = parseFloat(c.req.query('z') || ''); return z >= 3 && z <= 18 ? z : 14.5; })(), q: opt.q || "", pinned: !!opt.center, hasHome: !!(u?.lat) || cq.length === 2 && cq.every(n => !isNaN(n)) });
   return c.html(
@@ -82,6 +84,12 @@ export const homePage = async (c: Ctx, opt: { center?: number[]; zoom?: number; 
         </div>
       }
       head={mapbox ? <><link rel="preconnect" href="https://api.mapbox.com" crossorigin="" /><link rel="preconnect" href="https://events.mapbox.com" crossorigin="" /><link rel="stylesheet" href={MAPBOX_CSS} />{/* deferred: the page (header, search, ticker) paints before the big map library downloads; the map scripts below are deferred too so they still run in order after it */}<script src={MAPBOX_JS} defer></script></> : <><link rel="stylesheet" href={LEAFLET_CSS} /><script src={LEAFLET_JS}></script></>}>
+      {addCard ? <div class="addc" id="addc">
+        <button type="button" class="addc-x" aria-label="Hide" onclick="lendoAddc()">{raw(X_SVG)}</button>
+        <div class="addc-row"><span class="addc-ic">{raw(ADD_CONTACT_SVG)}</span><div class="addc-t"><b>Add Lendo to contacts</b><span>So you never miss a rental text</span></div></div>
+        <a class="btn pri full" href="/lendo.vcf" onclick="setTimeout(lendoAddc,600)">Add Lendo</a>
+        {raw(`<script>function lendoAddc(){document.cookie='lc=1;path=/;max-age=31536000;samesite=lax';var e=document.getElementById('addc');if(e)e.remove();try{window.dispatchEvent(new Event('resize'))}catch(_){}}</script>`)}
+      </div> : null}
       <div class="mapwrap">
         <div id="map" role="application" aria-label="Map of things to rent"></div>
         <div class="mapctl">

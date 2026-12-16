@@ -2,6 +2,8 @@
 export const SEND_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5.5 11.5L12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 export const CHAT_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4c5 0 8.5 3.1 8.5 7.2s-3.500 7.200-8.500 7.200c-1 0-2-.1-2.900-.4L4.500 20l1.200-3.700C4.300 15 3.500 13.200 3.500 11.200 3.500 7.100 7 4 12 4Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>';
 export const CHEV_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5l6.5 6.5L9 18.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+/* add-contact (12/16): person + plus, for the "Add Lendo to contacts" card */
+export const ADD_CONTACT_SVG = '<svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.8"/><path d="M2.5 20.500c0-3.800 2.800-6 6.500-6s6.500 2.200 6.500 6"/><path d="M19 8v6M16 11h6"/></svg>';
 export const X_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></svg>';
 
 /* save heart (Scott, 11/30): pointy, thick ink outline; orange inside when saved; no box */

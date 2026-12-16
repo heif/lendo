@@ -1407,3 +1407,13 @@ body:has(.rentbar) .promo.pu{display:none!important}
 .opin-go{display:flex;align-items:center;color:var(--ink)}
 .msg.sending .meta{opacity:.6}
 .msg.unsent .bub{background:#b3261e}
+
+/* "Add Lendo to contacts" card on the map page (12/16): signed-in iPhones, until tapped or closed */
+.addc{flex-shrink:0;position:relative;z-index:900;margin:12px 16px 14px 12px;padding:16px;border-radius:16px;background:#fff;border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink)}
+.addc-x{position:absolute;top:10px;right:10px;width:30px;height:30px;padding:0;border-radius:15px;border:1.5px solid var(--line);background:#fff;color:var(--mute);display:grid;place-items:center}
+.addc-row{display:flex;gap:12px;align-items:flex-start;margin:0 0 14px}
+.addc-ic{flex-shrink:0;width:52px;height:52px;border-radius:14px;background:var(--mint);border:2px solid var(--ink);color:var(--ink);display:grid;place-items:center}
+.addc-t{min-height:52px;display:flex;flex-direction:column;justify-content:center}
+.addc-t b{margin-right:28px;font-size:20px;font-weight:900;letter-spacing:-.6px;line-height:1.05}
+.addc-t span{margin-top:4px;font-size:15px;line-height:1.25;color:var(--ink2);font-weight:600}
+.addc .btn{height:56px;font-size:18px}
