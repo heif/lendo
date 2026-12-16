@@ -349,7 +349,7 @@ admin.post('/admin/review/:id', async (c) => {
   return c.redirect('/admin/review');
 });
 
-// Promo: owners with 10+ real listings (List 10 things, get $10) → FaceTime check, then pay next day.
+// Promo: owners with 10+ real listings (List 10 things, get $10) → FaceTime check, then $10 by transfer, paid out on Stripe's standard schedule (never promised as next day; Scott 12/16).
 admin.get('/admin/promo', async (c) => {
   const u = c.get('user')!;
   const rows = (await c.env.DB.prepare(`SELECT u.id, u.name, u.phone, u.hood, u.stripe_account_id acct, COUNT(l.id) n, (SELECT value FROM settings s WHERE s.key = 'promo10_' || u.id) done FROM users u JOIN listings l ON l.owner_id = u.id WHERE l.status IN ('live','paused') AND l.demo = 0 AND u.demo = 0 GROUP BY u.id HAVING n >= 10 ORDER BY done IS NOT NULL, n DESC`).all<{ id: string; name: string | null; phone: string; hood: string | null; acct: string | null; n: number; done: string | null }>()).results;
@@ -381,9 +381,7 @@ admin.post('/admin/promo/:uid', async (c) => {
   const s = stripe(c.env);
   if (s && who.stripe_account_id) {
     try { await s.transfers.create({ amount: 1000, currency: 'usd', destination: who.stripe_account_id, metadata: { promo: 'list10', user_id: uid } }, { idempotencyKey: 'promo10_' + uid }); cash = '$10 cash sent';
-      /* "$10 BONUS TODAY": push it to their bank/debit card now (Instant Payout, ~30 min); else it goes on their normal payout schedule */
-      try { await s.payouts.create({ amount: 1000, currency: 'usd', method: 'instant' }, { stripeAccount: who.stripe_account_id, idempotencyKey: 'promo10_ip_' + uid }); cash = '$10 cash sent (instant)'; }
-      catch (e: any) { await logEvent(c.env.DB, 'money.instant_payout_failed', { user: uid, cents: 1000, data: { err: String(e?.message || e).slice(0, 200) } }); } }
+      /* no Instant Payout (Scott, 12/16: the promo is not next day): the $10 reaches their bank on Stripe's standard payout schedule */ }
     catch (e: any) { cash = 'cash failed: ' + String(e?.message || e).slice(0, 80); }
   }
   await c.env.DB.prepare('UPDATE settings SET value = ? WHERE key = ?').bind(`${new Date().toISOString().slice(0, 10)} · ${cash} · $10 credit added`, key).run();

@@ -99,7 +99,7 @@ export const homePage = async (c: Ctx, opt: { center?: number[]; zoom?: number; 
           <button class="btn sm listtoggle" id="toggle" type="button" aria-label="Map or grid of items"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2" fill="#1E3A2B" /><rect x="13" y="3" width="8" height="8" rx="2" fill="#1E3A2B" /><rect x="3" y="13" width="8" height="8" rx="2" fill="#1E3A2B" /><rect x="13" y="13" width="8" height="8" rx="2" fill="#1E3A2B" /></svg></button>
           <span class="qwrap"><input id="q" type="search" placeholder="Rent a…" aria-label="Search" autocomplete="off" /><button type="button" class="qclr" id="qClr" aria-label="Clear search" hidden>×</button></span>
           <div class="alertchip" id="alertChip" hidden></div>
-          <a class="rent-out" href="/list">{bonus ? <span class="ro-bonus" aria-label="$10 bonus today">$10 BONUS TODAY</span> : null}<span class="ro-l">RENT OUT YOUR STUFF</span><span class="ro-s">RENT YOURS OUT</span><i class="ro-c ro-c1" aria-hidden="true">$</i><i class="ro-c ro-c2" aria-hidden="true">$</i><i class="ro-c ro-c3" aria-hidden="true">$</i><i class="ro-w" aria-hidden="true"><b></b><b></b><b></b></i></a>
+          <a class="rent-out" href="/list">{bonus ? <span class="ro-bonus" aria-label="$10 bonus">$10 BONUS</span> : null}<span class="ro-l">RENT OUT YOUR STUFF</span><span class="ro-s">RENT YOURS OUT</span><i class="ro-c ro-c1" aria-hidden="true">$</i><i class="ro-c ro-c2" aria-hidden="true">$</i><i class="ro-c ro-c3" aria-hidden="true">$</i><i class="ro-w" aria-hidden="true"><b></b><b></b><b></b></i></a>
         </div>
         <div class="kpi" id="kpi" hidden><b id="kpiN">{k.global}</b><span id="kpiL">things to rent</span></div>
         <button type="button" class="locbtn" id="locate" aria-label="Go to my location"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.6" fill="#1A73E8" /><circle cx="12" cy="12" r="7.2" fill="none" stroke="#1E3A2B" stroke-width="2" /><path d="M12 1.8v3.4M12 18.8v3.4M1.8 12h3.4M18.8 12h3.4" stroke="#1E3A2B" stroke-width="2" stroke-linecap="round" /></svg></button>
@@ -455,7 +455,7 @@ export const personPage = async (c: Ctx, uid: string) => {
         {me && promoN !== null && (() => { const h = hereOf(c, who); return !!h && inNycMetro(h[0], h[1]); })() ? (
           <div style="margin-top:14px">
             <PromoCard slim mine={promoN} nyc={promoNyc} />
-            <div class="hint" style="margin-top:8px">{promoN >= 10 ? '10 of 10 · Lendo will text you to set up a 2-min FaceTime to check the items · $10 sent next day · plus a $10 free rental' : 'Then a 2-min FaceTime to check the items · $10 sent next day · plus a $10 free rental'}</div>
+            <div class="hint" style="margin-top:8px">{promoN >= 10 ? '10 of 10 · Lendo will text you to set up a 2-min FaceTime to check the items · $10 paid out by Stripe · plus a $10 free rental' : 'Then a 2-min FaceTime to check the items · $10 paid out by Stripe · plus a $10 free rental'}</div>
           </div>
         ) : null}
         <div class="pfcard">

@@ -97,7 +97,7 @@ export async function setRentalStatus(db: D1Database, rid: string, status: Renta
   await logEvent(db, 'rental.' + status, { rental: rid, data: { from: was?.status ?? null, ...extra } });
 }
 
-/* List-10 bonus ($10 today + $10 rental gift card) still open for this person? Guests: yes. Paid or 10+ already listed: no */
+/* List-10 bonus ($10 cash + $10 rental gift card) still open for this person? Guests: yes. Paid or 10+ already listed: no */
 export async function bonusOpen(db: D1Database, u: { id: string } | null | undefined, here?: [number, number] | null): Promise<boolean> {
   if (!here || !inNycMetro(here[0], here[1])) return false; /* the $10 List-10 promo runs in NYC only */
   if ((await nycLeft(db)) <= 0) return false; /* first 10,000 NYC items only */
