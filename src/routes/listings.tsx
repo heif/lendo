@@ -32,6 +32,12 @@ import { assignHood } from '../lib/hoods';
 export const listings = new Hono<{ Bindings: Env; Variables: Vars }>();
 
 // ---------- List fast ----------
+/* for the "is live" screen: how many things this owner has up, and whether the $10-for-10 promo is still open to them */
+async function liveCount(c: any, u: { id: string; lat?: number | null; lng?: number | null }): Promise<{ mine: number; promo: boolean; nyc: number }> {
+  const me = await c.env.DB.prepare('SELECT id, lat, lng FROM users WHERE id = ?').bind(u.id).first() as { id: string; lat: number | null; lng: number | null } | null;
+  const mine = (await c.env.DB.prepare(`SELECT COUNT(*) n FROM listings WHERE owner_id = ? AND status IN ('live','paused') AND demo = 0`).bind(u.id).first() as { n: number } | null)?.n ?? 0;
+  return { mine, promo: await bonusOpen(c.env.DB, u, hereOf(c, me || u)).catch(() => false), nyc: NYC_CAP - await nycLeft(c.env.DB) };
+}
 const listPage = async (c: any) => {
   const u = c.get('user'); /* guests can snap + answer; phone/code come after the item questions */
   const cfg = JSON.stringify({ stock: !!c.env.BRAVE_API_KEY, minPrice: (await minPriceCents(c.env)) / 100, hood: u?.hood || '', user: u ? { name: u.name || '', hood: u.hood || '', email: u.email || '', replied: !!u.replied } : null, home: u && u.lat != null && u.lng != null ? { lat: u.lat, lng: u.lng, label: [u.cross_streets, u.hood].filter(Boolean).join(' · ') } : null, hasLoc: !!(u && (u.lat != null || u.address || u.cross_streets)), sms: smsHref(c.env, 'OK'), shareUrl: u ? c.env.APP_URL + ((u as any).handle ? '/' + (u as any).handle : '/u/' + u.id) : c.env.APP_URL });
@@ -150,18 +156,25 @@ const listPage = async (c: any) => {
       </section>
       {/* done */}
       <section id="st-done" class="lf" hidden>
-        {/* posted: the item big on cream, one Share button, three small ways to send, then list another */}
-        <div class="lf-scroll dn2">
-          <div class="dn2-ok"><span class="dn2-tick" aria-hidden="true">✓</span><span id="dnHead">Posted</span><span id="dnSub" hidden></span></div>
-          <div id="tray" class="dn2-tray"></div>
-          {/* three big choices */}
-          <div class="dn3">
-            <button type="button" class="dn3-b hot dn3-soc" id="stShare" aria-label="Share to Instagram, TikTok or X"><span class="soc" dangerouslySetInnerHTML={{ __html: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><circle cx="12" cy="12" r="3.8" /><circle cx="17.2" cy="6.8" r=".6" fill="currentColor" /></svg><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3.5v11.5a3.5 3.5 0 1 1-3.5-3.5" /><path d="M13 3.5c.4 2.6 2.4 4.5 5 4.6" /></svg><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M4.5 4.5l15 15M19.5 4.5L4.5 19.5" /></svg>' }} /></button>
-            <button type="button" class="dn3-b hot" id="stSend"><svg class="ic" width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20l1.3-3.9C1.976 12.66 2.874 8.202 6.4 5.7c3.526-2.501 8.59-2.296 11.845.48c3.255 2.777 3.695 7.266 1.029 10.501C16.608 19.917 11.659 20.989 7.7 19z" /></svg>Send</button>
-            <button type="button" class="dn3-b dn3-more" id="again"><span class="plus"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg></span>List more stuff</button>
+        {/* listed (Scott, 12/16: one thing at a time): "<thing> is live", the $10-for-10 boxes, and the next thing starts right here (type box + 10 ideas, no page in between); I'M DONE → "Tell people?" */}
+        <div class="lf-scroll dn4">
+          <div class="dn4-ok"><span class="dn2-tick" aria-hidden="true">✓</span><span id="dnHead">Posted</span></div>
+          <div id="dnNextBox">
+            <div class="dn4-promo" id="dnPromo" hidden><em>NYC · THIS WEEK</em><b>List 10, get $10</b><div class="dn4-boxes" id="dnBoxes"></div><div class="dn4-nyc"><i id="dnNycBar"></i></div><span id="dnNyc"></span></div>
+            <div class="lf-h dn4-q">List something else?</div>
+            <form class="iblank dn4-type" id="nxForm" action="#" autocomplete="off"><input id="nxType" aria-label="Type anything" placeholder="Type anything" autocomplete="off" autocapitalize="words" enterkeyhint="go" /><div class="stk1-ac" id="nxAc" hidden></div></form>
+            <div class="dn4-chips" id="nxChips"></div>
+            <button type="button" class="cta dn4-no" id="nxNo">I'M DONE</button>
           </div>
-          <a class="dn3-map" href="/">See it on the map</a>
-          <div id="shBtns" hidden></div>
+          <div id="dnShare" hidden>
+            <div class="lf-h dn4-q">Tell people?</div>
+            <div class="dn4-sh">
+              <button type="button" class="dn3-b hot" id="stIg"><span dangerouslySetInnerHTML={{ __html: '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" /><circle cx="12" cy="12" r="4.4" /><circle cx="17.4" cy="6.6" r="1.1" fill="currentColor" stroke="none" /></svg>' }} />Instagram</button>
+              <button type="button" class="dn3-b hot" id="stTt"><span dangerouslySetInnerHTML={{ __html: '<svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.6 2h-3.7v13.4a2.900 2.900 0 1 1-2.900-2.900c.3 0 .6 0 .9.100V8.800a6.600 6.600 0 1 0 5.700 6.600V8.900a8.300 8.300 0 0 0 4.800 1.500V6.700A4.800 4.800 0 0 1 16.600 2z" /></svg>' }} />TikTok</button>
+              <button type="button" class="dn3-b hot" id="stTxt"><span dangerouslySetInnerHTML={{ __html: '<svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3C6.500 3 2 6.700 2 11.300c0 2.600 1.500 5 3.800 6.500L5 21.500l4.300-2.200c.9.200 1.800.300 2.700.300 5.500 0 10-3.700 10-8.300S17.500 3 12 3z" /></svg>' }} />Text</button>
+            </div>
+            <a class="dn4-map" id="dnMap" href="/">See it on the map</a>
+          </div>
           <canvas class="story" id="story" width="1080" height="1920" hidden></canvas><button type="button" id="stSave" hidden></button>
         </div>
         <div class="toast" id="shToast" style="display:none"></div>
@@ -334,7 +347,7 @@ listings.post('/api/list-stock', async (c) => {
     const ph0 = await c.env.DB.prepare('SELECT r2_key FROM photos WHERE listing_id = ? ORDER BY pos LIMIT 1').bind(lid).first<{ r2_key: string }>().catch(() => null);
     out.push({ i, id: lid, name, price: price / 100, url: await itemLink(c.env, lid), cut: ph0 ? cutoutUrl(c.env, ph0.r2_key, 600, 600) : null, photo: ph0 ? '/p/' + ph0.r2_key : null });
   }
-  return c.json({ listed: out, count: out.length, failed });
+  return c.json({ listed: out, count: out.length, failed, ...(out.length ? await liveCount(c, u) : {}) });
 });
 listings.post('/api/list', async (c) => {
   const u = c.get('user');
@@ -362,7 +375,7 @@ listings.post('/api/list', async (c) => {
     if (n - out.length === 0) await logEvent(c.env.DB, 'ab.list10', { user: u.id, data: { ev: 'listed', var: abv } });
     if (n >= 10 && n - out.length < 10) await logEvent(c.env.DB, 'ab.list10', { user: u.id, data: { ev: 'ten', var: abv } });
   }
-  return c.json({ listed: out, count: out.length });
+  return c.json({ listed: out, count: out.length, ...(out.length ? await liveCount(c, u) : {}) });
 });
 listings.get('/listings', requireUser, async (c) => {
   // listings live on your profile now (one page to manage your stuff)

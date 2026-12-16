@@ -300,7 +300,7 @@ a.dn2-tray{text-decoration:none;color:var(--ink)}
 .stk1-btns .stk1-skipb{flex:0 0 96px;background:var(--cream);color:var(--ink)}
 /* progress instead of a headline */
 .stk1-h{display:flex;align-items:baseline;justify-content:center;gap:10px;font-size:24px;letter-spacing:-.4px;margin:0 0 8px}.stk1-h b{font-weight:900}.stk1-h span{font-weight:800;color:var(--orange)}
-.stk1-h span:before{content:'·';color:var(--mute);margin-right:10px}
+.stk1-h b+span:before{content:'·';color:var(--mute);margin-right:10px}.stk1-h span:only-child{color:var(--ink)}
 .stk1-dots i{width:11px;height:11px}
 .stk-empty{font-size:17px;font-weight:900;margin:18px 0 4px}
 .stk-more{display:flex;flex-direction:column;gap:8px;margin-top:14px}
@@ -459,3 +459,22 @@ a.dn2-tray{text-decoration:none;color:var(--ink)}
   .lf.lf-pin .lf-foot{border-top-color:var(--line2);padding-top:8px}
   #st-cam .lf-scroll,#st-done .lf-scroll{flex:1 1 auto}
 }
+/* one thing at a time (Scott, 12/16): ideas are tap-to-start rows; the "is live" screen starts the next thing; then "Tell people?" */
+.idea.go .nm{font-size:16px}.idea.go .chev{flex:none;margin-left:auto;color:var(--ink)}
+#st-ideas .lf-foot[hidden]{display:none}
+.dn4{padding-top:18px!important}
+.dn4-ok{display:flex;align-items:center;gap:10px;font-size:26px;font-weight:900;letter-spacing:-.02em;line-height:1.1;color:var(--ink);margin-bottom:16px}
+.dn4-ok .dn2-tick{flex:none;width:34px;height:34px;font-size:20px;background:var(--ink)}
+.dn4-promo{margin-bottom:18px}.dn4-promo b{display:block;font-size:19px;font-weight:900;line-height:1.15}
+.dn4-promo span{display:block;font-size:13px;font-weight:800;margin-top:5px}
+.dn4-promo em{display:inline-block;font-style:normal;background:var(--orange);color:#fff;border:2.5px solid var(--ink);border-radius:9px;font-size:12px;font-weight:900;letter-spacing:.04em;padding:3px 8px;margin-bottom:8px}
+.dn4-nyc{height:10px;border-radius:5px;background:#DDD9D0;margin-top:12px;overflow:hidden}.dn4-nyc i{display:block;height:10px;border-radius:5px;background:var(--ink)}
+.dn4-boxes{display:flex;gap:6px;margin-top:8px}.dn4-boxes i{flex:1;height:22px;border-radius:7px;border:2.5px solid var(--ink);background:#fff;box-sizing:border-box}.dn4-boxes i.on{background:var(--orange)}
+.dn4-q{font-size:22px;margin-bottom:8px}
+.iblank.dn4-type{border-style:solid;margin:0 0 12px;padding:0 12px}
+.dn4-chips button{font:inherit;font-size:15px;font-weight:800;padding:9px 13px;border:2.5px solid var(--ink);border-radius:999px;background:#fff;color:var(--ink);margin:0 6px 8px 0}
+.dn4-chips button:active{background:var(--ink);color:#fff}
+.cta.dn4-no{background:#fff;color:var(--ink);margin:6px 0 10px}
+.dn4-sh{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;margin-top:6px}
+.dn4-sh .dn3-b{height:96px;gap:6px;font-size:14px;font-weight:900;border-width:2.5px;border-radius:16px}.dn4-sh .dn3-b span{display:grid;place-items:center;line-height:0}
+.dn4-map{display:block;text-align:center;margin:22px 0 8px;font-size:16px;font-weight:800;color:var(--ink);text-decoration:underline;text-underline-offset:3px}

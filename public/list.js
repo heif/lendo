@@ -86,13 +86,13 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
   function renderIdeas() {
     /* 8 fit on a phone screen with the More link showing; anything picked always shows */
     var list = more ? IDEAS : IDEAS.filter(function (i, k) { return k < 8 || picked.indexOf(i[1]) > -1; });
-    $('ideas').innerHTML = list.map(function (i, k) { var on = picked.indexOf(i[1]) > -1; return '<button type="button" class="idea' + (on ? ' on' : '') + '" data-n="' + esc(i[1]) + '" data-p="' + i[2] + '"><span class="mk">' + (on ? '✓' : '') + '</span><span class="em"><img src="/p/wanted/' + i[0] + '.png" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'"></span><span class="nm">' + esc(i[1]) + '</span></button>'; }).join('');
+    $('ideas').innerHTML = list.map(function (i, k) { var on = picked.indexOf(i[1]) > -1; if (CFG.stock) on = false; return '<button type="button" class="idea' + (on ? ' on' : '') + (CFG.stock ? ' go' : '') + '" data-n="' + esc(i[1]) + '" data-p="' + i[2] + '">' + (CFG.stock ? '' : '<span class="mk">' + (on ? '✓' : '') + '</span>') + '<span class="em"><img src="/p/wanted/' + i[0] + '.png" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'"></span><span class="nm">' + esc(i[1]) + '</span>' + (CFG.stock ? '<svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>' : '') + '</button>'; }).join('');
     $('moreIdeas').hidden = more;
     /* never let "More ideas" sit under the NEXT bar: drop unpicked rows until it shows (phones of any height) */
     if (!more) requestAnimationFrame(function () { try {
       var foot = document.querySelector('#st-ideas .lf-foot'), m = $('moreIdeas'); if (!foot || !m || !m.offsetParent) return;
       var rows = [].slice.call($('ideas').querySelectorAll('.idea:not(.on)'));
-      while (rows.length > 4 && m.getBoundingClientRect().bottom > foot.getBoundingClientRect().top - 4) rows.pop().remove();
+      var lim = foot.offsetParent ? foot.getBoundingClientRect().top : window.innerHeight; while (rows.length > 4 && m.getBoundingClientRect().bottom > lim - 4) rows.pop().remove();
     } catch (e) {} });
     /* stock photos on: picking → NEXT (no camera), camera is the link under it */
     var stk0 = CFG.stock; /* Snap | Find it always, even before picking (Find it with nothing picked = type what it is) */
@@ -101,44 +101,55 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     $('pick2').hidden = true; $('toCam').hidden = false;
     nextOk();
   }
-  $('ideas').addEventListener('click', function (e) { var b = e.target.closest('.idea'); if (!b) return; var n = b.dataset.n, i = picked.indexOf(n); if (i > -1) picked.splice(i, 1); else picked.push(n); renderIdeas(); });
+  $('ideas').addEventListener('click', function (e) { var b = e.target.closest('.idea'); if (!b) return; var n = b.dataset.n, i = picked.indexOf(n);
+    /* one thing at a time (Scott, 12/16): a tap goes straight into listing that thing, no checkboxes, no NEXT */
+    if (CFG.stock) { startThing(n); return; } if (i > -1) picked.splice(i, 1); else picked.push(n); renderIdeas(); });
   $('moreIdeas').addEventListener('click', function () { more = true; renderIdeas(); });
   /* the always-there blank row: type anything → autocomplete → it joins the list, checked */
   function acPool() { var out = []; if (window.LENDO_AC) for (var k in window.LENDO_AC) out = out.concat(window.LENDO_AC[k]); return out; }
   function ideaOf(t) { if (window.LENDO_AC) for (var k in window.LENDO_AC) if (window.LENDO_AC[k].indexOf(t) > -1) return k; return ''; }
-  function ideaAcShow() {
-    var v = $('ideaType').value.trim().toLowerCase(); if (v.length < 2) { $('ideaAc').hidden = true; return; }
+  function ideaAcShow(inp, ac) {
+    inp = inp && inp.nodeType ? inp : $('ideaType'); ac = ac || $('ideaAc');
+    var v = inp.value.trim().toLowerCase(); if (v.length < 2) { ac.hidden = true; return; }
     var ws = v.split(/\s+/), hits = acPool().filter(function (t) { var tw = t.toLowerCase().split(/[\s\-+\/()]+/); return ws.every(function (w) { return tw.some(function (z) { return z.indexOf(w) === 0; }); }); });
     /* idea names first ("tent" → Tent), then models */
     IDEAS.forEach(function (i) { if (i[1].toLowerCase().indexOf(v) === 0 && hits.indexOf(i[1]) < 0) hits.unshift(i[1]); });
     hits = hits.slice(0, 7);
-    $('ideaAc').innerHTML = hits.map(function (t) { return '<button type="button" data-t="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '<button type="button" class="ac-own" data-t="' + esc($('ideaType').value.trim()) + '">+ Add “' + esc($('ideaType').value.trim()) + '”</button>';
-    $('ideaAc').hidden = false;
+    ac.innerHTML = hits.map(function (t) { return '<button type="button" data-t="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '<button type="button" class="ac-own" data-t="' + esc(inp.value.trim()) + '">+ Add “' + esc(inp.value.trim()) + '”</button>';
+    ac.hidden = false;
   }
+  /* typed text → the idea it names (added to the list when new) */
+  function ideaName(t) {
+    var ex = IDEAS.filter(function (i) { return i[1].toLowerCase() === t.toLowerCase(); })[0]; if (ex) return ex[1];
+    var k = ideaOf(t), base = k ? IDEAS.filter(function (i) { return i[1] === k; })[0] : null;
+    var name = k && t.toLowerCase().indexOf(k.toLowerCase()) < 0 ? t + ' ' + k.toLowerCase() : t;
+    if (!IDEAS.some(function (i) { return i[1] === name; })) IDEAS.unshift([base ? base[0] : '📦', name, base ? base[2] : 12]);
+    return name;
+  }
+  /* list this one thing now (from the ideas screen, or the "is live" screen of the thing before) */
+  function startThing(n) { if (!t0) t0 = Date.now(); shots = []; QI = 0; picked = [n]; if (CFG.stock) stkStart(); else { renderIdeas(); show('cam'); } }
   function ideaAdd(t) {
     t = (t || '').trim(); if (t.length < 2) return;
-    var ex = IDEAS.filter(function (i) { return i[1].toLowerCase() === t.toLowerCase(); })[0];
-    if (ex) { if (picked.indexOf(ex[1]) < 0) picked.push(ex[1]); }
-    else { var k = ideaOf(t), base = k ? IDEAS.filter(function (i) { return i[1] === k; })[0] : null;
-      var name = k && t.toLowerCase().indexOf(k.toLowerCase()) < 0 ? t + ' ' + k.toLowerCase() : t;
-      if (!IDEAS.some(function (i) { return i[1] === name; })) IDEAS.unshift([base ? base[0] : '📦', name, base ? base[2] : 12]);
-      if (picked.indexOf(name) < 0) picked.push(name); }
+    var name = ideaName(t);
+    if (CFG.stock) { $('ideaType').value = ''; $('ideaAc').hidden = true; try { $('ideaType').blur(); } catch (e) {} startThing(name); return; }
+    if (picked.indexOf(name) < 0) picked.push(name);
     $('ideaType').value = ''; $('ideaAc').hidden = true; renderIdeas();
     /* phones: drop the keyboard so NEXT is back in view */
     try { $('ideaType').blur(); } catch (e) {}
     var firstOn = document.querySelector('#ideas .on'); if (firstOn && firstOn.scrollIntoView) firstOn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   /* NEXT is grayed out until something is checked or typed */
-  function nextOk() { if (!CFG.stock) return; $('toCam').disabled = !picked.length && $('ideaType').value.trim().length < 2; }
+  /* stock photos on: no NEXT at all, it only shows while something is typed (for a keyboard closed without Done) */
+  function nextOk() { if (!CFG.stock) return; var typed = $('ideaType').value.trim().length > 1; $('toCam').disabled = false; $('toCam').hidden = !typed; var ft = document.querySelector('#st-ideas .lf-foot'); if (ft) ft.hidden = !typed; }
   $('ideaType').addEventListener('input', function () { ideaAcShow(); nextOk(); });
   /* phones: the keyboard's Done/Go submits the form, and leaving the box with text in it adds it too (a tapped suggestion clears the box first) */
-  $('ideaType').addEventListener('blur', function () { setTimeout(function () { $('ideaAc').hidden = true; if ($('ideaType').value.trim().length > 1) ideaAdd($('ideaType').value); }, 220); });
+  $('ideaType').addEventListener('blur', function () { setTimeout(function () { $('ideaAc').hidden = true; if (!CFG.stock && $('ideaType').value.trim().length > 1) ideaAdd($('ideaType').value); }, 220); });
   $('ideaType').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ideaAdd(this.value); } });
   $('ideaForm').addEventListener('submit', function (e) { e.preventDefault(); ideaAdd($('ideaType').value); $('ideaType').blur(); });
   $('ideaCam').addEventListener('click', function () { if (!t0) t0 = Date.now(); if ($('ideaType').value.trim().length > 1) ideaAdd($('ideaType').value); show('cam'); });
   $('ideaAc').addEventListener('mousedown', function (e) { e.preventDefault(); });
   $('ideaAc').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) ideaAdd(b.dataset.t); });
-  $('toCam').addEventListener('click', function () { if (!t0) t0 = Date.now(); if (CFG.stock) { if (!picked.length && $('ideaType').value.trim().length > 1) ideaAdd($('ideaType').value); return stkStart(); } show('cam'); });
+  $('toCam').addEventListener('click', function () { if (!t0) t0 = Date.now(); if (CFG.stock) { if ($('ideaType').value.trim().length > 1) return ideaAdd($('ideaType').value); return stkStart(); } show('cam'); });
   $('toSnap').addEventListener('click', function () { if (!t0) t0 = Date.now(); show('cam'); });
   $('toType').addEventListener('click', function () { if (!t0) t0 = Date.now(); stkStart(); });
 
@@ -174,7 +185,7 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     $('stkDots').innerHTML = stk.map(function (y, k) { return '<i class="' + (k === si ? 'on' : y.yes ? 'ok' : y.snap ? 'sn' : '') + '"></i>'; }).join('');
     /* no headline: a big, clear "1 of 3 · Drill" (nothing for a single typed-in thing) */
     var one = stk.length === 1 && x.custom; $('stkH').hidden = one; $('stkDots').hidden = one || stk.length === 1;
-    $('stkH').innerHTML = '<b>' + (si + 1) + ' of ' + stk.length + '</b>' + (x.custom ? '' : '<span>' + esc(x.name) + '</span>');
+    $('stkH').innerHTML = (stk.length > 1 ? '<b>' + (si + 1) + ' of ' + stk.length + '</b>' : '') + (x.custom ? '' : '<span>' + esc(x.name) + '</span>');
     $('stkDet').placeholder = 'e.g. ' + (DET_EG[x.custom ? x.idea || '' : x.name] || 'what\'s included, size, color');
     var eg = (window.LENDO_AC && window.LENDO_AC[x.name] || []).filter(function (t) { return /[A-Z]/.test(t.charAt(0)) && /\s/.test(t); })[0];
     $('stkBrand').placeholder = x.custom ? 'Brand / model' : 'Brand / model' + (eg ? ' · e.g. ' + eg : '');
@@ -200,7 +211,7 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     /* the owner sets the price right here: big tag with − / +, plus a typical range for this kind of thing */
     $('stkPv').textContent = '$' + x.price; var base = x.custom ? (x.ideaPrice || 0) : (x.basePrice || x.price);
     $('stkRange').textContent = 'Your price' + (base ? ' · typical $' + Math.max(MIN, Math.round(base * 0.7)) + '–' + Math.round(base * 1.4) : ''); setTip($('stkTip'), x.price);
-    $('stkGo').hidden = false; $('stkGo').textContent = x.about ? (stk.slice(si + 1).some(function (y) { return !y.yes && !y.snap && !y.skip; }) ? 'NEXT THING →' : 'DONE →') : '✓ LOOKS LIKE MINE'; $('stkGo').disabled = !im; $('stkSnap').hidden = !!x.about || !!x.imgs; /* photos → "📷 Mine" tile; no photo → Snap yours tile */ $('stkSkip').hidden = false;
+    $('stkGo').hidden = false; $('stkGo').textContent = x.about ? stk.length === 1 ? 'LIST IT' : (stk.slice(si + 1).some(function (y) { return !y.yes && !y.snap && !y.skip; }) ? 'NEXT THING →' : 'DONE →') : '✓ LOOKS LIKE MINE'; $('stkGo').disabled = !im; $('stkSnap').hidden = !!x.about || !!x.imgs; /* photos → "📷 Mine" tile; no photo → Snap yours tile */ $('stkSkip').hidden = stk.length === 1;
   }
   function stkNext() { si++; while (si < stk.length && (stk[si].yes || stk[si].snap || stk[si].skip)) si++; if (si < stk.length) { stkOne(); stkPump(); return; }
     /* only snaps left, nothing to post → straight to the camera (no in-between screen) */
@@ -308,16 +319,16 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
   $('stkBack').addEventListener('click', function () {
     if ($('stkAll').hidden && stk[si] && stk[si].about) { stk[si].about = false; stkOne(); return; }
     if (!$('stkAll').hidden) { si = stk.length - 1; stk[si].yes = stk[si].snap = stk[si].skip = false; stkOne(); return; }
-    if (si === 0) { show('ideas'); return; } si--; stk[si].yes = stk[si].snap = stk[si].skip = false; stkOne();
+    if (si === 0) { picked = []; renderIdeas(); show('ideas'); return; } si--; stk[si].yes = stk[si].snap = stk[si].skip = false; stkOne();
   });
   $('stkGo').addEventListener('click', function () {
     var go = this;
-    if ($('stkAll').hidden) { var x = stk[si]; if (!(x.imgs && x.imgs[x.k])) return; if (!x.about) { x.about = true; stkOne(); $('st-stk').querySelector('.lf-scroll').scrollTop = 0; return; } x.yes = true; x.about = false; stkNext(); return; }
+    if ($('stkAll').hidden) { var x = stk[si]; if (!(x.imgs && x.imgs[x.k])) return; if (!x.about) { x.about = true; stkOne(); $('st-stk').querySelector('.lf-scroll').scrollTop = 0; return; } x.yes = true; /* one thing: LIST IT posts it right here, no "Ready to post" step (Scott, 12/16) */ if (stk.length > 1) { x.about = false; stkNext(); return; } }
     var ok = stkOk(), sn = stk.filter(function (x) { return x.snap; }).map(function (x) { return x.name; });
     if (!ok.length) { if (sn.length) stkToCam(sn); return; }
     if (!go.dataset.where) { go.dataset.where = '1'; needWhere(function () { go.click(); }); return; } delete go.dataset.where;
     var items = ok.map(function (x) { var im = x.imgs[x.k]; return { name: stkLabel(x), price: x.price, img: im.src, thumb: im.thumb, idea: x.custom ? (x.idea || '') : x.name, brand: (x.brand || '').trim(), details: (x.det || '').trim(), grade: x.grade }; });
-    go.disabled = true; go.textContent = 'POSTING…';
+    go.disabled = true; go.textContent = stk.length === 1 ? 'LISTING…' : 'POSTING…';
     fetch('/api/list-stock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: items, lat: window._gps ? window._gps[0] : undefined, lng: window._gps ? window._gps[1] : undefined }) })
       .then(function (r) { if (r.status === 401) { try { localStorage.setItem('lendoDraft', JSON.stringify({ t: Date.now(), stk: stk.map(function (x) { return x.name; }) })); } catch (e) {} location.replace('/login?next=' + encodeURIComponent('/list?stk=' + stk.map(function (x) { return x.name; }).join('|'))); return null; } return r.json(); })
       .then(function (j) { if (!j) return; var L = (j.listed || []).slice().sort(function (a, b) { return a.i - b.i; });
@@ -539,33 +550,36 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
   // ---- done
   /* cut transparent margins off a cutout so it sits right under "Posted" */
   window.trimImg = function (im) { try { if (im.dataset.tr) return; im.dataset.tr = 1; var c = document.createElement('canvas'), w = im.naturalWidth, h = im.naturalHeight; if (!w) return; c.width = w; c.height = h; var g = c.getContext('2d'); g.drawImage(im, 0, 0); var d = g.getImageData(0, 0, w, h).data, x0 = w, y0 = h, x1 = 0, y1 = 0; for (var y = 0; y < h; y += 2) for (var x = 0; x < w; x += 2) if (d[(y * w + x) * 4 + 3] > 10) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } if (x1 <= x0 || (x1 - x0 > w * .96 && y1 - y0 > h * .96)) return; var o = document.createElement('canvas'), p = 4; o.width = x1 - x0 + p * 2; o.height = y1 - y0 + p * 2; o.getContext('2d').drawImage(c, x0 - p, y0 - p, o.width, o.height, 0, 0, o.width, o.height); im.src = o.toDataURL(); } catch (e) {} };
+  var LIVE = []; /* names listed in this visit: never offered again as the next thing */
   function renderDone(j) {
     clearInterval(clockT);
-    var escH = function (x) { return String(x).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); };
-    var Lc = (j && j.listed) || [];
-    /* show something instantly: the in-flow cutout if it's already in memory, else the photo itself;
-       a server cutout (cold background-removal transform, seconds) loads behind it and swaps in when ready */
-    var local = function (u) { return !!u && /^(data|blob):/.test(u); };
-    $('tray').innerHTML = shots.map(function (s, k) { var cu = local(s.cutUrl) ? s.cutUrl : null; return '<img src="' + (cu || s.url) + '" alt="" data-k="' + k + '" class="dn2-img' + (cu ? ' cut' : '') + '" onload="if(this.classList.contains(\'cut\')&&window.trimImg)trimImg(this)"><div class="dn2-pr">$' + s.price + '<small>/day</small></div><div class="dn2-nm">' + escH(s.name.trim()) + '</div>'; }).join('');
-    shots.forEach(function (s, k) { if (local(s.cutUrl)) return; var remote = s.cutUrl || (Lc[k] && Lc[k].cut); if (!remote) return; var pre = new Image(); pre.onload = function () { var im = document.querySelector('#tray img[data-k="' + k + '"]'); if (!im) return; im.dataset.tr = ''; im.className = 'dn2-img cut'; im.src = remote; }; pre.src = remote; });
-    /* tap the picture or name → the item page */
-    var L0 = Lc[0]; if (L0) { var tr = $('tray'), a = document.createElement('a'); a.href = L0.url || '/i/' + L0.id; a.className = 'dn2-tray'; a.id = 'tray'; a.innerHTML = tr.innerHTML; tr.parentNode.replaceChild(a, tr); }
-    $('dnHead').textContent = shots.length === 1 ? 'Posted' : shots.length + ' posted';
-    if (window.lendoHand) lendoHand(shots.length >= 2 && shots.length <= 5 ? shots.length : 'nod');
-    $('again').lastChild.textContent = 'List more stuff';
-    $('dnSub').textContent = shots.length === 1 ? 'Live on the map — neighbors can rent it now' : 'Live on the map — neighbors can rent them now';
-    /* came straight here from login (Scott, 11/29): the item first, then name and the rest */
-    if (CFG.user && (!CFG.user.name || !CFG.user.email) && !$('dnNext')) { var nb = document.createElement('a'); nb.id = 'dnNext'; nb.className = 'btn pri full'; nb.style.margin = '14px 0 4px'; nb.href = '/welcome?next=' + encodeURIComponent(L0 ? (L0.url || '/i/' + L0.id) : '/me'); nb.textContent = CFG.user.name ? 'NEXT · YOUR EMAIL' : 'NEXT · YOUR NAME'; $('dnSub').insertAdjacentElement('afterend', nb); }
-
-    var L = (j && j.listed) || [], one = shots.length === 1 && L[0], minP = Math.min.apply(null, shots.map(function (s) { return s.price; }));
-    var text = one ? 'Renting out my ' + shots[0].name.trim().toLowerCase() + ' — $' + shots[0].price + '/day' + (CFG.hood ? ', pickup in ' + CFG.hood : '') : 'Renting out ' + shots.length + ' things' + (CFG.hood ? ' in ' + CFG.hood : '') + ', from $' + minP + '/day', url = one ? (L[0].url || location.origin + '/i/' + L[0].id) : CFG.shareUrl, full = text + ' ' + url, enc = encodeURIComponent(full);
-    var toast = function (t) { $('shToast').textContent = t; $('shToast').classList.add('on'); setTimeout(function () { $('shToast').classList.remove('on'); }, 2000); };
-    var copy = function (t) { try { navigator.clipboard.writeText(full); } catch (e) {} toast(t); };
-    var B = [['💬', 'Text', function () { location.href = 'sms:?&body=' + enc; }], ['🟢', 'WhatsApp', function () { window.open('https://wa.me/?text=' + enc, '_blank'); }], ['🔗', 'Copy link', function () { copy('Copied'); }], ['⬇', 'Story image', function () { $('stSave').click(); }]];
-    $('shBtns').innerHTML = B.map(function (b, i) { return '<button type="button" data-i="' + i + '" aria-label="' + b[1] + '"><span class="ic">' + b[0] + '</span><span>' + b[1] + '</span></button>'; }).join('');
-    $('shBtns').onclick = function (e) { var b = e.target.closest('button'); if (!b) return; B[+b.dataset.i][2](); };
+    var L = (j && j.listed) || [], one = shots.length === 1, nm = one ? shots[0].name.trim() : '';
+    shots.forEach(function (s) { LIVE.push(s.name.trim().toLowerCase()); }); picked.forEach(function (n) { LIVE.push(n.toLowerCase()); });
+    $('dnHead').textContent = one ? nm + ' is live' : shots.length + ' things are live';
+    var mine = j && j.mine || 0;
+    if (window.lendoHand) lendoHand(mine >= 2 && mine <= 5 ? mine : shots.length >= 2 && shots.length <= 5 ? shots.length : 'nod');
+    /* $10 for 10: one box per thing listed (only while the promo is open for this person) */
+    var pr = !!(j && j.promo) && mine > 0 && mine < 10; $('dnPromo').hidden = !pr;
+    if (pr) { var bx = ''; for (var k = 0; k < 10; k++) bx += '<i' + (k < mine ? ' class="on"' : '') + '></i>'; $('dnBoxes').innerHTML = bx; $('dnBoxes').setAttribute('aria-label', mine + ' of 10 listed');
+      var nyc = Math.max(0, Math.min(10000, j.nyc || 0)); $('dnNycBar').style.width = Math.max(2, nyc / 100) + '%'; $('dnNyc').textContent = nyc.toLocaleString('en-US') + ' of the first 10,000 NYC items'; }
+    /* the next thing starts right here: type box + 10 ideas, a tap goes straight into listing it */
+    $('nxChips').innerHTML = IDEAS.filter(function (i) { return LIVE.indexOf(i[1].toLowerCase()) < 0 && i[0] !== '📦'; }).slice(0, 10).map(function (i) { return '<button type="button" data-n="' + esc(i[1]) + '">' + esc(i[1]) + '</button>'; }).join('');
+    $('nxType').value = ''; $('nxAc').hidden = true; $('dnNextBox').hidden = false; $('dnShare').hidden = true;
+    /* name or email still missing (came straight here from login, Scott 11/29): the way out goes by the welcome steps */
+    var L0 = L[0], out = '/'; if (CFG.user && (!CFG.user.name || !CFG.user.email)) out = '/welcome?next=' + encodeURIComponent(L0 ? (L0.url || '/i/' + L0.id) : '/');
+    $('dnMap').href = out;
+    var minP = Math.min.apply(null, shots.map(function (s) { return s.price; }));
+    var text = one && L0 ? 'Renting out my ' + nm.toLowerCase() + ' · $' + shots[0].price + '/day' + (CFG.hood ? ', pickup in ' + CFG.hood : '') : 'Renting out ' + shots.length + ' things' + (CFG.hood ? ' in ' + CFG.hood : '') + ', from $' + minP + '/day', url = one && L0 ? (L0.url || location.origin + '/i/' + L0.id) : CFG.shareUrl;
     SHARE = { text: text, url: url }; drawStory(L, url);
   }
+  $('nxChips').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) startThing(b.dataset.n); });
+  $('nxType').addEventListener('input', function () { ideaAcShow($('nxType'), $('nxAc')); });
+  $('nxType').addEventListener('blur', function () { setTimeout(function () { $('nxAc').hidden = true; }, 220); });
+  $('nxForm').addEventListener('submit', function (e) { e.preventDefault(); var t = $('nxType').value.trim(); if (t.length < 2) return; $('nxType').blur(); startThing(ideaName(t)); });
+  $('nxAc').addEventListener('mousedown', function (e) { e.preventDefault(); });
+  $('nxAc').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b && b.dataset.t.trim().length > 1) startThing(ideaName(b.dataset.t.trim())); });
+  /* done listing → one question: tell people? */
+  $('nxNo').addEventListener('click', function () { $('dnNextBox').hidden = true; $('dnShare').hidden = false; var sc = document.querySelector('#st-done .lf-scroll'); if (sc) sc.scrollTop = 0; window.scrollTo(0, 0); });
   // ---- story card (1080x1920): real item cut out on cream, name + price, QR to the item
   var SHARE = { text: '', url: location.origin };
   function drawStory(L, url) {
@@ -613,18 +627,18 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
       for (var y = 0; y < c.height; y += 2) for (var xx = 0; xx < c.width; xx += 2) if (d[(y * c.width + xx) * 4 + 3] > 20) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y; }
       if (x1 <= x0) return im; var o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height); o._cut = true; return o; } catch (e) { return im; } }
     function blob(cb) { cv.toBlob(function (b) { cb(b); }, 'image/png'); }
-    $('stShare').onclick = function () { blob(function (b) { var f = new File([b], 'lendo-story.png', { type: 'image/png' });
+    /* Instagram and TikTok take no ready-made post from a web page: both open the phone's share sheet with the picture + link */
+    $('stIg').onclick = $('stTt').onclick = function () { blob(function (b) { var f = new File([b], 'lendo-story.png', { type: 'image/png' });
       /* phone: share sheet with the story image + link; no file sharing: just the link; desktop: copy the link */
       if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], text: SHARE.text, url: SHARE.url }).catch(function () {});
       else if (navigator.share) navigator.share({ text: SHARE.text, url: SHARE.url }).catch(function () {});
       else { try { navigator.clipboard.writeText(SHARE.text + ' ' + SHARE.url); } catch (e) {} $('shToast').style.display = ''; $('shToast').textContent = 'Link copied'; $('shToast').classList.add('on'); setTimeout(function () { $('shToast').classList.remove('on'); }, 2000); } }); };
-    $('stSend').onclick = function () { /* text + link only (iMessage etc.); desktop: copy */
-      if (navigator.share) navigator.share({ text: SHARE.text, url: SHARE.url }).catch(function () {});
-      else { try { navigator.clipboard.writeText(SHARE.text + ' ' + SHARE.url); } catch (e) {} $('shToast').style.display = ''; $('shToast').textContent = 'Link copied'; $('shToast').classList.add('on'); setTimeout(function () { $('shToast').classList.remove('on'); }, 2000); } };
+    $('stTxt').onclick = function () { /* phones: a new text with the line + link; computers: copy */
+      if (!HOVERDEV) { location.href = 'sms:?&body=' + encodeURIComponent(SHARE.text + ' ' + SHARE.url); return; }
+      try { navigator.clipboard.writeText(SHARE.text + ' ' + SHARE.url); } catch (e) {} $('shToast').style.display = ''; $('shToast').textContent = 'Link copied'; $('shToast').classList.add('on'); setTimeout(function () { $('shToast').classList.remove('on'); }, 2000); };
     $('stSave').onclick = function () { blob(dl); };
     function dl(b) { var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'lendo-story.png'; document.body.appendChild(a); a.click(); a.remove(); }
   }
-  $('again').addEventListener('click', function () { shots = []; picked = []; QI = 0; t0 = Date.now(); renderIdeas(); show('cam'); });
 
   // ---- one question at a time (card stack). Item questions first, then sign-up (only if logged out), then list
   var QI = 0, HAVE = false, ME = CFG.user, SIGNUP = !CFG.user, NEED = { name: !ME || !ME.name, hood: !ME || !ME.hood || !CFG.home /* no map spot yet: the neighborhood card is where it comes from */ }, ITEMQ = { grade: 1, name: 1, price: 1, note: 1 }, PNAME = '', /* question list is fixed once known, so answering doesn't shift it */ AUTH = { phone: '', pretty: '' }, G = { A: 'Great', B: 'Good', C: 'OK', D: 'Poor', E: 'Junk' };
