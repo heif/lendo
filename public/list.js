@@ -23,6 +23,8 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
       + '<button class="cta" type="submit">NEXT</button></form>'
       + '<small class="where-err" hidden>Couldn’t find that · check the spelling</small></div>';
     document.body.appendChild(o); var inp = o.querySelector('input'), fm = o.querySelector('form'); if (!inp.value) setTimeout(function () { inp.focus(); }, 50);
+    /* fill it in from where the phone is (12/16: a tester in Clinton Hill had to type it, then it bounced); never over what they typed */
+    if (!inp.value && g) fetch('/api/hood?lat=' + g[0] + '&lng=' + g[1]).then(function (r) { return r.json(); }).then(function (j) { if (j && j.hood_short && !inp.value) { inp.value = j.hood_short; inp.blur(); } }).catch(function () {});
     fm.addEventListener('submit', function (e) { e.preventDefault(); var bt = o.querySelector('.cta'); bt.disabled = true; bt.textContent = 'FINDING…';
       fetch('/api/me/where', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hood: inp.value }) }).then(function (r) { return r.json(); })
         .then(function (j) { if (!(j && j.ok)) throw 0; window._gps = null; /* the pin comes from the neighborhood, not from where the phone is */ CFG.home = { lat: j.lat, lng: j.lng, label: j.hood }; CFG.hood = j.hood; CFG.whereOk = true; o.remove(); go(); })
@@ -31,7 +33,8 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
           if (missed === inp.value.trim()) { var on = function () { CFG.hood = missed; CFG.whereOk = true; o.remove(); go(); }; fetch('/api/auth/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hood: missed }) }).then(on, on); return; }
           missed = inp.value.trim(); o.querySelector('.where-err').hidden = false; }); });
     var missed = null;
-    o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
+    /* a tap outside the card only drops the keyboard: closing the sheet sent people back to the item (12/16 tester) */
+    o.addEventListener('click', function (e) { if (e.target === o) inp.blur(); });
   }
   /* First name, the last step before anything is posted (Scott, 12/5): someone who logged in mid-listing was never asked.
      Only shows when the account has no name yet */
@@ -44,7 +47,7 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     o.querySelector('form').addEventListener('submit', function (e) { e.preventDefault(); var v = inp.value.trim(); if (!v) return; var bt = o.querySelector('.cta'); bt.disabled = true;
       var fin = function () { me.name = v; if (CFG.user) CFG.user.name = v; o.remove(); go(); };
       fetch('/api/auth/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: v }) }).then(fin, fin); });
-    o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
+    o.addEventListener('click', function (e) { if (e.target === o) inp.blur(); });
   }
   /* what an item could earn in a year: rented 2 days every 6 weeks (17.4 days), after the 15% fee, to the nearest $5 */
   function earnTip(price) { var y = Math.round(price * 17.4 * 0.85 / 5) * 5; return price > 0 && y > 0 ? '<div class="q-tip-pill"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 7-8"/><path d="M14.5 7H20v5.5"/></svg><span><b>Might earn ~$' + y + '/yr</b>if rented every 6 weeks!</span></div><small>2 day rentals</small>' : ''; }
@@ -138,7 +141,7 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
   var stk = [], si = 0, stkQ = [], stkBusy = false;
   function stkLabel(x) { var b = (x.brand || '').trim(); if (x.custom) return x.idea && x.idea !== 'Home' && b.toLowerCase().indexOf(x.idea.toLowerCase()) < 0 ? b + ' ' + x.idea.toLowerCase() : b; if (!b) return x.name; return b.toLowerCase().indexOf(x.name.toLowerCase()) > -1 ? b : b + ' ' + x.name.toLowerCase(); }
   function stkStart() {
-    if (!CFG.user) { try { localStorage.setItem('lendoDraft', JSON.stringify({ t: Date.now(), stk: picked })); } catch (e) {} location.href = '/login?next=' + encodeURIComponent('/list?stk=' + picked.join('|')); return; }
+    if (!CFG.user) { try { localStorage.setItem('lendoDraft', JSON.stringify({ t: Date.now(), stk: picked })); } catch (e) {} location.replace('/login?next=' + encodeURIComponent('/list?stk=' + picked.join('|'))); return; } /* replace: Back from the listing never lands on the login page, which bounces to the start of the item */
     if (!picked.length) { stk = [{ name: '', custom: true, price: MIN, brand: '', det: '', grade: 'A', imgs: [], k: 0 }]; si = 0; stkQ = []; show('stk'); stkOne(); setTimeout(function () { $('stkBrand').focus(); }, 50); return; }
     stk = picked.map(function (n) { var idea = IDEAS.filter(function (i) { return i[1] === n; })[0];
       if (BASE.indexOf(n) < 0) return { name: n, custom: true, idea: ideaOf(n.replace(/\s+\S+$/, '')) || '', price: idea ? Math.max(MIN, idea[2]) : MIN, ideaPrice: idea && idea[0] !== '📦' ? idea[2] : 0, brand: n, det: '', grade: 'A', imgs: null, k: 0 };
@@ -309,7 +312,7 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     var items = ok.map(function (x) { var im = x.imgs[x.k]; return { name: stkLabel(x), price: x.price, img: im.src, thumb: im.thumb, idea: x.custom ? (x.idea || '') : x.name, brand: (x.brand || '').trim(), details: (x.det || '').trim(), grade: x.grade }; });
     go.disabled = true; go.textContent = 'POSTING…';
     fetch('/api/list-stock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: items, lat: window._gps ? window._gps[0] : undefined, lng: window._gps ? window._gps[1] : undefined }) })
-      .then(function (r) { if (r.status === 401) { try { localStorage.setItem('lendoDraft', JSON.stringify({ t: Date.now(), stk: stk.map(function (x) { return x.name; }) })); } catch (e) {} location.href = '/login?next=' + encodeURIComponent('/list?stk=' + stk.map(function (x) { return x.name; }).join('|')); return null; } return r.json(); })
+      .then(function (r) { if (r.status === 401) { try { localStorage.setItem('lendoDraft', JSON.stringify({ t: Date.now(), stk: stk.map(function (x) { return x.name; }) })); } catch (e) {} location.replace('/login?next=' + encodeURIComponent('/list?stk=' + stk.map(function (x) { return x.name; }).join('|'))); return null; } return r.json(); })
       .then(function (j) { if (!j) return; var L = (j.listed || []).slice().sort(function (a, b) { return a.i - b.i; });
         if (!L.length) { go.textContent = 'TRY AGAIN'; go.disabled = false; return; }
         if (sn.length) { if (window.toast) window.toast(L.length + ' posted · now snap the rest'); stkToCam(sn); return; }
@@ -317,7 +320,9 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
       .catch(function () { go.textContent = 'TRY AGAIN'; go.disabled = false; });
   });
   /* back from login with picks → straight into the no-photo path */
-  (function () { try { var q = new URLSearchParams(location.search).get('stk'); if (!CFG.stock || !CFG.user) return; if (!q) { var d = JSON.parse(localStorage.getItem('lendoDraft') || 'null'); if (d && Date.now() - d.t < 7200e3 && d.stk && d.stk.length) q = d.stk.join('|'); } try { localStorage.removeItem('lendoDraft'); } catch (e) {} if (!q) return; q.split('|').forEach(function (n) { n = n.trim(); if (!n) return; if (!IDEAS.some(function (i) { return i[1] === n; })) IDEAS.unshift(['📦', n, 12]); if (picked.indexOf(n) < 0) picked.push(n); }); renderIdeas(); if (picked.length) setTimeout(stkStart, 0); } catch (e) {} })();
+  (function () { try { var q = new URLSearchParams(location.search).get('stk'); if (!CFG.stock || !CFG.user) return; if (!q) { var d = JSON.parse(localStorage.getItem('lendoDraft') || 'null'); if (d && Date.now() - d.t < 7200e3 && d.stk && d.stk.length) q = d.stk.join('|'); } try { localStorage.removeItem('lendoDraft'); } catch (e) {} if (!q) return;
+    /* drop ?stk= from the address: Back or a reload must never start the same item over (12/16 tester listed, then got sent back to it) */
+    try { history.replaceState(null, '', location.pathname); } catch (e) {} q.split('|').forEach(function (n) { n = n.trim(); if (!n) return; if (!IDEAS.some(function (i) { return i[1] === n; })) IDEAS.unshift(['📦', n, 12]); if (picked.indexOf(n) < 0) picked.push(n); }); renderIdeas(); if (picked.length) setTimeout(stkStart, 0); } catch (e) {} })();
   // ---- ask your AI (their AI reads their email receipts; Lendo only gets the pasted list)
   var aiFound = null;
   function aiCopy() { var t = $('aiPrompt').textContent; try { navigator.clipboard.writeText(t); } catch (e) {} return t; }

@@ -4,7 +4,10 @@ import { assignHood } from './hoods';
 import { fuzz, HOOD_FUZZ } from './util';
 import { logEvent } from './log';
 
-import { hoodAt } from './hoods';
+import { hoodAt, loadHoods } from './hoods';
+import { CITIES } from './places';
+import booleanPointInPolygon from '@turf/boolean-point-in-polygon';
+import { point } from '@turf/helpers';
 
 /* ---- Home location, one way everywhere (Scott, 11/25) ----
    The person gives ONE thing (an address, cross streets, a ZIP, or "use my location"). Lendo works out the rest:
@@ -98,7 +101,8 @@ export async function setUserHood(env: Env, u: User, hoodRaw: string): Promise<{
   const typed = hoodRaw.replace(/\s+/g, ' ').trim().slice(0, 60); if (typed.length < 2) return null;
   /* same neighborhood they already have a spot in: nothing changes (their saved home stays as it is) */
   if (u.hood && u.lat != null && u.lng != null && u.hood.trim().toLowerCase() === typed.toLowerCase()) return { lat: u.lat, lng: u.lng, hood: u.hood, same: true };
-  const g = await geocodePlace(env, typed); if (!g) return null;
+  /* a neighborhood Lendo already knows ("clinton hill", "bedstuy") is found without a geocoder: the 12/16 tester's "Clinton Hill" came back "Couldn't find that" */
+  const g = (await hoodByName(env, typed)) || await geocodePlace(env, typed); if (!g) return null;
   const h = await hoodAt(env, g.lat, g.lng).catch(() => null), hood = h?.name || typed;
   await env.DB.prepare('UPDATE users SET lat = ?, lng = ?, hood = ?, hood_id = COALESCE(?, hood_id), cross_streets = NULL, address = NULL, mapbox_id = NULL, geocoded_at = NULL WHERE id = ?')
     .bind(g.lat, g.lng, hood, h?.id ?? null, u.id).run();
@@ -106,4 +110,19 @@ export async function setUserHood(env: Env, u: User, hoodRaw: string): Promise<{
   for (const o of orphans.results) { const [fl, fg] = fuzz(g.lat, g.lng, HOOD_FUZZ); await env.DB.prepare('UPDATE listings SET lat = ?, lng = ?, hood = COALESCE(hood, ?) WHERE id = ?').bind(fl, fg, hood, o.id).run(); try { await assignHood(env, 'listings', o.id, fl, fg); } catch {} }
   await logEvent(env.DB, 'profile.where', { user: u.id, data: { place: typed, by: 'hood', lat: g.lat, lng: g.lng, hood, fixed: orphans.results.length } });
   return { lat: g.lat, lng: g.lng, hood, same: false };
+}
+
+/* typed neighborhood → a point, from Lendo's own lists: the city directory's named hoods first, then the NTA polygons
+   ("Carroll Gardens-Cobble Hill-Gowanus-Red Hook" matches "cobble hill"). Letters and digits only, so "Bed Stuy" = "Bed-Stuy" */
+const squash = (x: string) => x.toLowerCase().replace(/\s*\([^)]*\)/g, '').replace(/[^a-z0-9]/g, '');
+export async function hoodByName(env: Env, typed: string): Promise<{ lat: number; lng: number } | null> {
+  const t = squash(typed); if (t.length < 3) return null;
+  for (const ct of CITIES) for (const h of ct.hoods) if (!h.r && squash(h.name) === t) return { lat: h.lat, lng: h.lng };
+  const hoods = await loadHoods(env).catch(() => []);
+  for (const h of hoods) {
+    if (!h.name.split('-').some(part => squash(part) === t)) continue;
+    const [w, s, e, n] = h.bbox, c = { lat: (s + n) / 2, lng: (w + e) / 2 };
+    if (booleanPointInPolygon(point([c.lng, c.lat]), { type: 'Feature', properties: {}, geometry: h.geometry } as any)) return c;
+  }
+  return null;
 }
