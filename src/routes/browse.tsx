@@ -24,7 +24,8 @@ import { Layout } from '../pages/layout';
 import { cutoutUrl } from '../lib/cutout';
 import { CITIES } from '../lib/places';
 import { hereOf, inNycMetro } from '../lib/places';
-import { bonusOpen, counts, firstPhotos, listingById, photosFor, reputation, userById, busyDays } from '../lib/db';
+import { PromoCard } from '../lib/promo';
+import { bonusOpen, nycLeft, NYC_CAP, counts, firstPhotos, listingById, photosFor, reputation, userById, busyDays } from '../lib/db';
 import { money, fmtDay, fmtRange, dayStr, addDays, firstName, fuzz , starStr, rentFor, MIN_RENT_CENTS } from '../lib/util';
 import { taxRateFor, taxLabel, creditOk } from '../lib/money';
 import { geocodePlace } from '../lib/geo';
@@ -419,6 +420,7 @@ export const personPage = async (c: Ctx, uid: string) => {
   const rentN: Record<string, number> = Object.fromEntries((await c.env.DB.prepare(`SELECT listing_id id, COUNT(*) n FROM rentals WHERE owner_id = ? AND status IN ('confirmed','picked_up','returned','closed') GROUP BY listing_id`).bind(who.id).all<{ id: string; n: number }>()).results.map(r => [r.id, r.n]));
   const reviews = await c.env.DB.prepare(`SELECT r.renter_rating st, r.renter_review rv, r.updated_at at, u.name nm, l.name item, 'as owner' tag FROM rentals r JOIN users u ON u.id = r.renter_id JOIN listings l ON l.id = r.listing_id WHERE r.owner_id = ? AND r.renter_rating IS NOT NULL
     UNION ALL SELECT r.owner_rating, r.owner_review, r.updated_at, u.name, l.name, 'as renter' FROM rentals r JOIN users u ON u.id = r.owner_id JOIN listings l ON l.id = r.listing_id WHERE r.renter_id = ? AND r.owner_rating IS NOT NULL ORDER BY at DESC LIMIT 50`).bind(who.id, who.id).all<{ st: number; rv: string | null; at: number; nm: string | null; item: string; tag: string }>();
+  const promoNyc = me ? NYC_CAP - await nycLeft(c.env.DB) : 0;
   const promoN = me ? ((await c.env.DB.prepare(`SELECT COUNT(*) n FROM listings WHERE owner_id = ? AND status IN ('live','paused') AND demo = 0`).bind(who.id).first<{ n: number }>())?.n ?? 0) : null;
   // 👍 count across everything neighbors said about them (as owner and as customer)
   const th = await c.env.DB.prepare(`SELECT SUM(st >= 3) up, COUNT(*) n FROM (SELECT renter_rating st FROM rentals WHERE owner_id = ?1 AND renter_rating IS NOT NULL UNION ALL SELECT owner_rating FROM rentals WHERE renter_id = ?1 AND owner_rating IS NOT NULL)`).bind(who.id).first<{ up: number; n: number }>().catch(() => null);
@@ -449,10 +451,9 @@ export const personPage = async (c: Ctx, uid: string) => {
         {me ? <div class="pf-earn"><span><b>{money(earned?.s || 0)}</b> earned · {earned?.n || 0} rental{earned?.n === 1 ? '' : 's'}</span>{showPay ? <a href="/payout">Get paid</a> : null}</div> : null}
         {me ? <a class="btn pri full" style="margin-top:12px" href="/list">LIST MORE STUFF</a> : null}
         {me && promoN !== null && (() => { const h = hereOf(c, who); return !!h && inNycMetro(h[0], h[1]); })() ? (
-          <div class="card" style="padding:14px;margin-top:14px">
-            <b style="font-size:17px">List 10 things, get $10 today AND a $10 free rental</b>
-            <div style="height:10px;border-radius:5px;background:#ECE8E0;margin:10px 0 8px;overflow:hidden"><i style={`display:block;height:100%;width:${Math.min(100, promoN * 10)}%;background:var(--orange)`} /></div>
-            <div class="hint">{promoN >= 10 ? '10 of 10 · Lendo will text you to set up a 2-min FaceTime to check the items · $10 sent next day' : `${promoN} of 10 · then a 2-min FaceTime to check the items · $10 sent next day`}</div>
+          <div style="margin-top:14px">
+            <PromoCard mine={promoN} nyc={promoNyc} />
+            <div class="hint" style="margin-top:8px">{promoN >= 10 ? '10 of 10 · Lendo will text you to set up a 2-min FaceTime to check the items · $10 sent next day · plus a $10 free rental' : 'Then a 2-min FaceTime to check the items · $10 sent next day · plus a $10 free rental'}</div>
           </div>
         ) : null}
         <div class="pfcard">

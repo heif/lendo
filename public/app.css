@@ -1424,3 +1424,11 @@ body:has(.rentbar) .promo.pu{display:none!important}
 .lg-dots i:nth-child(2){animation-delay:.16s}.lg-dots i:nth-child(3){animation-delay:.32s}
 @keyframes lgDot{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-9px)}}
 @media (prefers-reduced-motion:reduce){.lg-dots i{animation:none}}
+/* $10-for-10 promo card: one look everywhere (Scott, 12/16; src/lib/promo.tsx) */
+.promo10{background:var(--ink);color:#fff;border-radius:16px;padding:12px 14px 13px;margin-bottom:12px;text-align:left}
+.promo10[hidden]{display:none}
+.promo10 em{display:inline-block;font-style:normal;background:var(--orange);color:#fff;border-radius:9px;font-size:12px;font-weight:900;letter-spacing:.04em;padding:5px 9px;margin-bottom:7px}
+.promo10 b{display:block;font-size:17px;font-weight:900;line-height:1.15;letter-spacing:-.01em}
+.promo10-boxes{display:flex;gap:6px;margin-top:8px}.promo10-boxes i{flex:1;height:22px;border-radius:7px;border:2.5px solid #fff;box-sizing:border-box}.promo10-boxes i.on{background:var(--orange);border-color:var(--orange)}
+.promo10-nyc{height:10px;border-radius:5px;background:rgba(255,255,255,.25);margin-top:12px;overflow:hidden}.promo10-nyc i{display:block;height:10px;border-radius:5px;background:#fff}
+.promo10 span{display:block;font-size:13px;font-weight:800;margin-top:5px}

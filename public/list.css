@@ -465,11 +465,6 @@ a.dn2-tray{text-decoration:none;color:var(--ink)}
 .dn4{padding-top:18px!important}
 .dn4-ok{display:flex;align-items:center;gap:10px;font-size:26px;font-weight:900;letter-spacing:-.02em;line-height:1.1;color:var(--ink);margin-bottom:16px}
 .dn4-ok .dn2-tick{flex:none;width:34px;height:34px;font-size:20px;background:var(--ink)}
-.dn4-promo{margin-bottom:18px}.dn4-promo b{display:block;font-size:19px;font-weight:900;line-height:1.15}
-.dn4-promo span{display:block;font-size:13px;font-weight:800;margin-top:5px}
-.dn4-promo em{display:inline-block;font-style:normal;background:var(--orange);color:#fff;border:2.5px solid var(--ink);border-radius:9px;font-size:12px;font-weight:900;letter-spacing:.04em;padding:3px 8px;margin-bottom:8px}
-.dn4-nyc{height:10px;border-radius:5px;background:#DDD9D0;margin-top:12px;overflow:hidden}.dn4-nyc i{display:block;height:10px;border-radius:5px;background:var(--ink)}
-.dn4-boxes{display:flex;gap:6px;margin-top:8px}.dn4-boxes i{flex:1;height:22px;border-radius:7px;border:2.5px solid var(--ink);background:#fff;box-sizing:border-box}.dn4-boxes i.on{background:var(--orange)}
 .dn4-q{font-size:22px;margin-bottom:8px}
 .iblank.dn4-type{border-style:solid;margin:0 0 12px;padding:0 12px}
 .dn4-chips button{font:inherit;font-size:15px;font-weight:800;padding:9px 13px;border:2.5px solid var(--ink);border-radius:999px;background:#fff;color:var(--ink);margin:0 6px 8px 0}
@@ -484,9 +479,5 @@ a.cta.dn4-txt{display:grid;place-items:center;text-decoration:none;font-size:17p
 .lf-toast{position:fixed;left:16px;right:16px;top:72px;z-index:900;background:var(--ink);color:#fff;padding:12px 14px;border-radius:12px;font-weight:800;font-size:15px;text-align:center;box-shadow:0 8px 20px rgba(0,0,0,.25)}
 /* the live screen in clear sections (Scott, 12/16): headline · promo card (ink) · next-thing card (white) · I'M DONE */
 .dn4-ok{font-size:32px;gap:12px;margin-bottom:14px}.dn4-ok .dn2-tick{width:38px;height:38px;font-size:22px}.dn4-ok #dnHead{min-width:0}
-.dn4-promo{background:var(--ink);color:#fff;border-radius:16px;padding:12px 14px 13px;margin-bottom:12px}
-.dn4-promo b{font-size:17px}.dn4-promo em{border-color:var(--orange);margin-bottom:7px}
-.dn4-boxes i{border-color:#fff;background:transparent}.dn4-boxes i.on{background:var(--orange);border-color:var(--orange)}
-.dn4-nyc{background:rgba(255,255,255,.25)}.dn4-nyc i{background:#fff}
 .dn4-card{background:#fff;border:2.5px solid var(--ink);border-radius:16px;padding:12px 12px 6px}
 .dn4-card .dn4-q{margin-top:0}

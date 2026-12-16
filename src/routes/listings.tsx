@@ -3,6 +3,7 @@ import { minPriceCents } from '../lib/identify';
 import { getCookie } from 'hono/cookie';
 import { bonusOpen, nycLeft, NYC_CAP } from '../lib/db';
 import { hereOf } from '../lib/places';
+import { PromoCard } from '../lib/promo';
 import { appealValue, ensureValue, HIGH_CENTS, photosOk } from '../lib/value';
 import { Hono } from 'hono';
 import { cutoutUrl } from '../lib/cutout';
@@ -41,15 +42,14 @@ async function liveCount(c: any, u: { id: string; lat?: number | null; lng?: num
 const listPage = async (c: any) => {
   const u = c.get('user'); /* guests can snap + answer; phone/code come after the item questions */
   const cfg = JSON.stringify({ stock: !!c.env.BRAVE_API_KEY, minPrice: (await minPriceCents(c.env)) / 100, hood: u?.hood || '', user: u ? { name: u.name || '', hood: u.hood || '', email: u.email || '', replied: !!u.replied } : null, home: u && u.lat != null && u.lng != null ? { lat: u.lat, lng: u.lng, label: [u.cross_streets, u.hood].filter(Boolean).join(' · ') } : null, hasLoc: !!(u && (u.lat != null || u.address || u.cross_streets)), sms: smsHref(c.env, 'OK'), shareUrl: u ? c.env.APP_URL + ((u as any).handle ? '/' + (u as any).handle : '/u/' + u.id) : c.env.APP_URL });
+  /* the promo card, same look everywhere (Scott, 12/16); guests see it with no boxes filled */
+  const promoTop = await bonusOpen(c.env.DB, u, hereOf(c, u)) ? { mine: u ? ((await c.env.DB.prepare(`SELECT COUNT(*) n FROM listings WHERE owner_id = ? AND status IN ('live','paused') AND demo = 0`).bind(u.id).first() as { n: number } | null)?.n ?? 0) : 0, nyc: NYC_CAP - await nycLeft(c.env.DB) } : null;
   return c.html(
     <Layout title="Rent out your stuff" user={u} promo={false} htmlClass="mappage" head={<link rel="stylesheet" href="/list.css" />}>
-      {await bonusOpen(c.env.DB, u, hereOf(c, u)) ? await (async () => { const left = await nycLeft(c.env.DB), f = left / NYC_CAP, C = 2 * Math.PI * 9;
-        return <details class="lbonus"><summary><span class="lb-t">$10 FOR 10 ITEMS<small>first 10K items NYC</small></span>
-          <span class="lb-ring" title={`${left.toLocaleString('en-US')} of 10,000 left`}><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3.5" /><circle cx="12" cy="12" r="9" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-dasharray={`${(C * f).toFixed(1)} ${C.toFixed(1)}`} transform="rotate(-90 12 12)" /></svg><b>{left >= 1000 ? (Math.floor(left / 100) / 10).toFixed(1).replace(/\.0$/, '') + 'K' : left}</b><small>left</small></span><i aria-label="How it works">i</i></summary>
-          <ol><li>List 10 things you own</li><li>Quick 2-min video check</li><li>$10 to you — plus a $10 rental gift card</li></ol></details>; })() : null}
       {/* ideas */}
       <section id="st-ideas" class="lf">
         <div class="lf-scroll">
+          {promoTop ? <PromoCard mine={promoTop.mine} nyc={promoTop.nyc} style="margin-bottom:14px" /> : null}
           <div class="lf-h" style="display:flex;align-items:center">What could you rent out?<button type="button" class="aiico" id="aiOpen" aria-label="Ask your AI what you could list" title="Ask your AI what you could list">✨</button></div>
           <div class="iblank-row"><form class="iblank" id="ideaForm" action="#" autocomplete="off"><span class="mk">+</span><input id="ideaType" placeholder="Type anything" autocomplete="off" autocapitalize="words" enterkeyhint="done" /><div class="stk1-ac" id="ideaAc" hidden></div></form><span class="iblank-or">OR</span><button type="button" class="iblank-cam" id="ideaCam" aria-label="Open camera"><i dangerouslySetInnerHTML={{ __html: '<svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h1.5a2 2 0 0 0 1.8-1.1l.4-.8A2 2 0 0 1 10.5 4h3a2 2 0 0 1 1.8 1.1l.4.8A2 2 0 0 0 17.5 7H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z" /><circle cx="12" cy="13" r="3.4" /></svg>' }} /></button></div>
           <div id="ideas" class="ideas"></div>
@@ -161,7 +161,7 @@ const listPage = async (c: any) => {
           <div class="dn4-ok"><span class="dn2-tick" aria-hidden="true">✓</span><span id="dnHead">Posted</span></div>
           <a class="cta dn4-txt" id="dnText" href="#" hidden>TEXT OK TO GET REQUESTS</a>
           <div id="dnNextBox">
-            <div class="dn4-promo" id="dnPromo" hidden><em>NYC · THIS WEEK</em><b>List 10, get $10</b><div class="dn4-boxes" id="dnBoxes"></div><div class="dn4-nyc"><i id="dnNycBar"></i></div><span id="dnNyc"></span></div>
+            <div class="promo10" id="dnPromo" hidden><em>NYC · THIS WEEK</em><b>List 10, get $10</b><div class="promo10-boxes" id="dnBoxes"></div><div class="promo10-nyc"><i id="dnNycBar"></i></div><span id="dnNyc"></span></div>
             <div class="dn4-card">
             <div class="lf-h dn4-q">List something else?</div>
             <form class="iblank dn4-type" id="nxForm" action="#" autocomplete="off"><input id="nxType" aria-label="Type anything" placeholder="Type anything" autocomplete="off" autocapitalize="words" enterkeyhint="go" /><div class="stk1-ac" id="nxAc" hidden></div></form>
