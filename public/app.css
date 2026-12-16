@@ -1431,7 +1431,7 @@ body:has(.rentbar) .promo.pu{display:none!important}
 .promo10 b{display:block;font-size:17px;font-weight:900;line-height:1.15;letter-spacing:-.01em}
 .promo10-boxes{display:flex;gap:6px;margin-top:8px}.promo10-boxes i{flex:1;height:22px;border-radius:7px;border:2.5px solid #fff;box-sizing:border-box}.promo10-boxes i.on{background:var(--orange);border-color:var(--orange)}
 .promo10-nyc{height:10px;border-radius:5px;background:rgba(255,255,255,.25);margin-top:12px;overflow:hidden}.promo10-nyc i{display:block;height:10px;border-radius:5px;background:#fff}
-.promo10-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 -4px;font-size:13px;font-weight:800}.promo10-foot span{min-width:0}.promo10-foot a{flex:none;display:flex;color:#fff}
+.promo10-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:9px 0 -2px;font-size:13px;font-weight:800}.promo10-foot span{min-width:0}.promo10-foot a{flex:none;display:flex;color:#fff}
 .promo10-slim{padding:0}.promo10-slim summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 12px 10px 14px}.promo10-slim summary::-webkit-details-marker{display:none}
 .promo10-slim summary b{flex:1;min-width:0}.promo10-slim summary em{margin:0;flex:none}.promo10-slim summary svg{flex:none;transition:transform .15s}.promo10-slim[open] summary svg{transform:rotate(180deg)}
-.promo10-slim .promo10-boxes{margin:2px 14px 0}.promo10-slim .promo10-nyc{margin:12px 14px 0}.promo10-slim .promo10-foot{margin:8px 14px 9px}
+.promo10-slim .promo10-boxes{margin:2px 14px 0}.promo10-slim .promo10-nyc{margin:12px 14px 0}.promo10-slim .promo10-foot{margin:9px 14px 0;padding-bottom:11px}
