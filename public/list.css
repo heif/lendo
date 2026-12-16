@@ -482,3 +482,11 @@ a.dn2-tray{text-decoration:none;color:var(--ink)}
 .dn4-map{display:block;text-align:center;margin:22px 0 8px;font-size:16px;font-weight:800;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 a.cta.dn4-txt{display:grid;place-items:center;text-decoration:none;font-size:17px;margin:0 0 18px}a.cta.dn4-txt[hidden]{display:none}
 .lf-toast{position:fixed;left:16px;right:16px;top:72px;z-index:900;background:var(--ink);color:#fff;padding:12px 14px;border-radius:12px;font-weight:800;font-size:15px;text-align:center;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+/* the live screen in clear sections (Scott, 12/16): headline · promo card (ink) · next-thing card (white) · I'M DONE */
+.dn4-ok{font-size:32px;gap:12px;margin-bottom:14px}.dn4-ok .dn2-tick{width:38px;height:38px;font-size:22px}.dn4-ok #dnHead{min-width:0}
+.dn4-promo{background:var(--ink);color:#fff;border-radius:16px;padding:12px 14px 13px;margin-bottom:12px}
+.dn4-promo b{font-size:17px}.dn4-promo em{border-color:var(--orange);margin-bottom:7px}
+.dn4-boxes i{border-color:#fff;background:transparent}.dn4-boxes i.on{background:var(--orange);border-color:var(--orange)}
+.dn4-nyc{background:rgba(255,255,255,.25)}.dn4-nyc i{background:#fff}
+.dn4-card{background:#fff;border:2.5px solid var(--ink);border-radius:16px;padding:12px 12px 6px}
+.dn4-card .dn4-q{margin-top:0}
