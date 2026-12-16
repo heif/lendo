@@ -6,7 +6,7 @@ import { logEvent, logErr } from '../lib/log';
 import { PhotoField, saveUserPhoto } from '../lib/userphoto';
 import type { Env, Vars } from '../lib/env';
 import { Layout } from '../pages/layout';
-import { startLogin, finishLogin, logout, smsFallback, useLoginLink, newPair, claimPair } from '../lib/auth';
+import { startLogin, finishLogin, logout, smsFallback, useLoginLink, newPair, keepPair, claimPair } from '../lib/auth';
 import { normPhone, prettyPhone, now } from '../lib/util';
 import { ensureUser } from '../lib/db';
 import { validEmail } from '../lib/email';
@@ -26,7 +26,10 @@ auth.get('/login', async (c) => {
   const u = c.get('user');
   const next = safeNext(c.req.query('next'));
   if (u) return c.redirect(next);
-  const pair = num10(c.env) ? await newPair(c, next) : '';
+  /* the text already arrived and this page was reloaded (or opened again): log in right here instead of showing Text OK a second time */
+  const got = num10(c.env) ? await claimPair(c).catch(() => null) : null;
+  if (got) return c.redirect(afterLogin(got.user, got.next === '/' ? '/?hi=1' : got.next));
+  const pair = num10(c.env) ? await keepPair(c, next) : '';
   return c.html(
     <Layout title="Log in" user={null}>
       {/* text-first: the person texts Lendo, so Lendo is never an unknown sender; Lendo texts back a login link. The code form stays right below */}

@@ -159,6 +159,7 @@ const listPage = async (c: any) => {
         {/* listed (Scott, 12/16: one thing at a time): "<thing> is live", the $10-for-10 boxes, and the next thing starts right here (type box + 10 ideas, no page in between); I'M DONE → "Tell people?" */}
         <div class="lf-scroll dn4">
           <div class="dn4-ok"><span class="dn2-tick" aria-hidden="true">✓</span><span id="dnHead">Posted</span></div>
+          <a class="cta dn4-txt" id="dnText" href="#" hidden>TEXT OK TO GET REQUESTS</a>
           <div id="dnNextBox">
             <div class="dn4-promo" id="dnPromo" hidden><em>NYC · THIS WEEK</em><b>List 10, get $10</b><div class="dn4-boxes" id="dnBoxes"></div><div class="dn4-nyc"><i id="dnNycBar"></i></div><span id="dnNyc"></span></div>
             <div class="lf-h dn4-q">List something else?</div>

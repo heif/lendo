@@ -200,6 +200,16 @@ export async function newPair(c: Context<{ Bindings: Env; Variables: Vars }>, ne
   setCookie(c, PAIR, code + '|' + next, { path: '/', httpOnly: true, sameSite: 'Lax', secure: c.env.APP_URL.startsWith('https'), maxAge: 600 });
   return code;
 }
+/** the login page was opened again (iPhones often reload the tab on the way back from Messages; Scott's 12/16 tester got lost there): keep the code this browser already has
+ *  while it is still waiting and has 2+ minutes left, so a text sent before the reload still logs this page in. Otherwise a fresh one */
+export async function keepPair(c: Context<{ Bindings: Env; Variables: Vars }>, next: string): Promise<string> {
+  const [code, nx] = (getCookie(c, PAIR) || '').split('|');
+  if (/^[A-Z0-9]{6}$/.test(code || '') && nx === next) {
+    const row = await c.env.DB.prepare('SELECT code, expires_at FROM otp_codes WHERE phone = ?').bind('pair:' + code).first<{ code: string; expires_at: number }>().catch(() => null);
+    if (row && row.code.startsWith('?') && row.expires_at > now() + 120000) return code;
+  }
+  return newPair(c, next);
+}
 /** a text "… log me in · CODE" arrived from this phone: mark the computer's code as approved. true if a waiting code matched */
 export async function approvePair(env: Env, code: string, phone: string): Promise<boolean> {
   const k = 'pair:' + code.toUpperCase();

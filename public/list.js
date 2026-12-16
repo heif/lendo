@@ -60,6 +60,8 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
   function earnTip(price) { var y = Math.round(price * 17.4 * 0.85 / 5) * 5; return price > 0 && y > 0 ? '<div class="q-tip-pill"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 7-8"/><path d="M14.5 7H20v5.5"/></svg><span><b>Might earn ~$' + y + '/yr</b>if rented every 6 weeks!</span></div><small>2 day rentals</small>' : ''; }
   function setTip(el, price) { if (!el) return; var h = earnTip(price); el.innerHTML = h; el.hidden = !h; }
   var $ = function (id) { return document.getElementById(id); };
+  /* a short note over the page (the map has its own; this page had none, so notes never showed) */
+  if (!window.toast) window.toast = function (m) { var t = document.createElement('div'); t.className = 'lf-toast'; t.textContent = m; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 3200); };
   // [icon key (same drawn icons as the map's wanted ghosts), name, $/day]
   var IDEAS = [['drill', 'Drill', 8], ['tent', 'Tent', 15], ['projector', 'Projector', 18], ['mixer2', 'Stand mixer', 10], ['speaker', 'Party speaker', 14], ['ladder', 'Ladder', 9], ['bike', 'Bike', 20], ['camera', 'Camera', 25], ['guitar', 'Guitar', 12], ['stroller2', 'Stroller', 10], ['pwasher', 'Pressure washer', 22],
     ['escooter', 'Scooter', 15], ['skis', 'Skis', 20], ['luggage', 'Suitcase', 8], ['kayak', 'Kayak', 35], ['airfryer', 'Air fryer', 8], ['espresso2', 'Espresso machine', 15], ['toolbox', 'Tool kit', 10], ['saw', 'Saw', 12], ['mic', 'Karaoke mic', 10], ['pickle', 'Pickleball set', 9], ['sewing2', 'Sewing machine', 12], ['telescope', 'Telescope', 18]];
@@ -332,7 +334,11 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     fetch('/api/list-stock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: items, lat: window._gps ? window._gps[0] : undefined, lng: window._gps ? window._gps[1] : undefined }) })
       .then(function (r) { if (r.status === 401) { try { localStorage.setItem('lendoDraft', JSON.stringify({ t: Date.now(), stk: stk.map(function (x) { return x.name; }) })); } catch (e) {} location.replace('/login?next=' + encodeURIComponent('/list?stk=' + stk.map(function (x) { return x.name; }).join('|'))); return null; } return r.json(); })
       .then(function (j) { if (!j) return; var L = (j.listed || []).slice().sort(function (a, b) { return a.i - b.i; });
-        if (!L.length) { go.textContent = 'TRY AGAIN'; go.disabled = false; return; }
+        if (!L.length) {
+          /* one thing and its web photo couldn't be saved: never a TRY AGAIN that fails the same way; drop that photo and go back to the picks */
+          var f0 = (j.failed || [])[0], x1 = stk.length === 1 ? stk[0] : null;
+          if (x1 && f0 && f0.why === 'photo' && x1.imgs) { x1.imgs.splice(x1.k, 1); x1.k = 0; x1.yes = false; x1.about = false; go.disabled = false; stkOne(); if (window.toast) window.toast(x1.imgs.length ? 'That photo didn’t load · tap another' : 'That photo didn’t load · snap yours'); return; }
+          go.textContent = 'TRY AGAIN'; go.disabled = false; return; }
         if (sn.length) { if (window.toast) window.toast(L.length + ' posted · now snap the rest'); stkToCam(sn); return; }
         shots = L.map(function (r) { return { name: r.name, price: r.price, url: r.photo || items[r.i].thumb, cutUrl: r.cut }; }); j.listed = L; renderDone(j); show('done'); })
       .catch(function () { go.textContent = 'TRY AGAIN'; go.disabled = false; });
@@ -566,8 +572,10 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     $('nxChips').innerHTML = IDEAS.filter(function (i) { return LIVE.indexOf(i[1].toLowerCase()) < 0 && i[0] !== '📦'; }).slice(0, 10).map(function (i) { return '<button type="button" data-n="' + esc(i[1]) + '">' + esc(i[1]) + '</button>'; }).join('');
     $('nxType').value = ''; $('nxAc').hidden = true; $('dnNextBox').hidden = false; $('dnShare').hidden = true;
     /* name or email still missing (came straight here from login, Scott 11/29): the way out goes by the welcome steps */
-    var L0 = L[0], out = '/'; if (CFG.user && (!CFG.user.name || !CFG.user.email)) out = '/welcome?next=' + encodeURIComponent(L0 ? (L0.url || '/i/' + L0.id) : '/');
-    $('dnMap').href = out;
+    var L0 = L[0], me = ME || CFG.user;
+    $('dnMap').href = me && (!me.name || !me.email) ? '/welcome?next=%2F' : '/';
+    /* never texted Lendo (logged in by code): requests can't reach them and the listing pauses after an hour, so one button to text OK */
+    var tx = $('dnText'); tx.hidden = !(me && !me.replied && CFG.sms && !document.documentElement.classList.contains('android')); tx.href = CFG.sms || '#'; tx.onclick = function () { me.replied = true; setTimeout(function () { tx.hidden = true; }, 600); };
     var minP = Math.min.apply(null, shots.map(function (s) { return s.price; }));
     var text = one && L0 ? 'Renting out my ' + nm.toLowerCase() + ' · $' + shots[0].price + '/day' + (CFG.hood ? ', pickup in ' + CFG.hood : '') : 'Renting out ' + shots.length + ' things' + (CFG.hood ? ' in ' + CFG.hood : '') + ', from $' + minP + '/day', url = one && L0 ? (L0.url || location.origin + '/i/' + L0.id) : CFG.shareUrl;
     SHARE = { text: text, url: url }; drawStory(L, url);
@@ -717,8 +725,7 @@ var LH_IMG = null; (function () { var s = document.querySelector('.logo .lh svg'
     var fd = new FormData(); (s.extra || []).forEach(function (x, k) { fd.append('photo_0_' + (k + 1), x.blob, 'p0_' + (k + 1) + '.jpg'); });
     fd.append('name_0', s.name.trim()); if (s.ai && s.ai.name) fd.append('ai_0', s.ai.name); fd.append('price_0', s.price); fd.append('week_0', 0); fd.append('note_0', s.note || ''); fd.append('grade_0', s.grade || 'A'); fd.append('photo_0', s.blob, 'p0.jpg');
     if (window._gps) { fd.append('lat', window._gps[0]); fd.append('lng', window._gps[1]); }
-    fetch('/api/list', { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (j) { if (!j || j.error) throw 0; renderDone(j); show('done');
-      if (ME && !ME.replied && CFG.sms && !document.documentElement.classList.contains('android')) { var d = document.createElement('a'); d.className = 'dn2-ok-text'; d.href = CFG.sms; d.textContent = '💬 Text OK to Lendo so requests reach you'; var tr = $('tray'); tr.parentNode.insertBefore(d, tr.nextSibling); } })
+    fetch('/api/list', { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (j) { if (!j || j.error) throw 0; renderDone(j); show('done'); })
       .catch(function () { $('qCard').innerHTML = '<div class="q-h">Didn’t go through</div><button type="button" class="cta q-next" id="qRetry">TRY AGAIN</button>'; $('qRetry').onclick = listIt; });
   }
 

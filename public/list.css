@@ -475,8 +475,10 @@ a.dn2-tray{text-decoration:none;color:var(--ink)}
 .dn4-chips button{font:inherit;font-size:15px;font-weight:800;padding:9px 13px;border:2.5px solid var(--ink);border-radius:999px;background:#fff;color:var(--ink);margin:0 6px 8px 0}
 .dn4-chips button:active{background:var(--ink);color:#fff}
 /* quiet on purpose (Scott, 12/16): the focus is listing the next thing */
-.cta.dn4-no{display:block;width:auto;height:40px;margin:14px auto 10px;padding:0 22px;border-width:2.5px;border-radius:12px;background:var(--cream);color:var(--ink);box-shadow:2px 2px 0 var(--ink);font-size:14px;letter-spacing:.04em}
-.cta.dn4-no{margin-top:18px}.cta.dn4-no:active{box-shadow:0 0 0 var(--ink)}
+.cta.dn4-no{display:block;width:auto;height:40px;margin:14px auto 10px;padding:0 22px;border-width:2.5px;border-radius:12px;background:var(--ink);color:#fff;box-shadow:none;font-size:14px;letter-spacing:.04em}
+.cta.dn4-no{margin-top:18px}.cta.dn4-no:active{transform:none;opacity:.8}
 .dn4-sh{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;margin-top:6px}
 .dn4-sh .dn3-b{height:96px;gap:6px;font-size:14px;font-weight:900;border-width:2.5px;border-radius:16px}.dn4-sh .dn3-b span{display:grid;place-items:center;line-height:0}
 .dn4-map{display:block;text-align:center;margin:22px 0 8px;font-size:16px;font-weight:800;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+a.cta.dn4-txt{display:grid;place-items:center;text-decoration:none;font-size:17px;margin:0 0 18px}a.cta.dn4-txt[hidden]{display:none}
+.lf-toast{position:fixed;left:16px;right:16px;top:72px;z-index:900;background:var(--ink);color:#fff;padding:12px 14px;border-radius:12px;font-weight:800;font-size:15px;text-align:center;box-shadow:0 8px 20px rgba(0,0,0,.25)}
