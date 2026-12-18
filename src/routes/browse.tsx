@@ -455,7 +455,7 @@ export const personPage = async (c: Ctx, uid: string) => {
         {me && promoN !== null && (() => { const h = hereOf(c, who); return !!h && inNycMetro(h[0], h[1]); })() ? (
           <div style="margin-top:14px">
             <PromoCard slim mine={promoN} nyc={promoNyc} />
-            <div class="hint" style="margin-top:8px">{promoN >= 10 ? '10 of 10 · Lendo will text you to set up a 2-min FaceTime to check the items · $10 paid out by Stripe · plus a $10 free rental' : 'Then a 2-min FaceTime to check the items · $10 paid out by Stripe · plus a $10 free rental'}</div>
+            <div class="hint" style="margin-top:8px">{promoN >= 10 ? '10 of 10 · Lendo will text you to set up a 2-min FaceTime to check the items · $10 by direct deposit · plus a $10 free rental' : 'Then a 2-min FaceTime to check the items · $10 by direct deposit · plus a $10 free rental'}</div>
           </div>
         ) : null}
         <div class="pfcard">
@@ -746,7 +746,7 @@ browse.get('/promo', async (c) => {
         <ul style={UL}>
           <li>List 10 things you own</li>
           <li>A 2-min FaceTime to check the items</li>
-          <li>$10 paid out by Stripe</li>
+          <li>$10 by direct deposit</li>
           <li>For the first 10,000 NYC items</li>
         </ul>
         <a class="btn pri full" href="/list" style="margin-top:18px">LIST SOMETHING</a>
